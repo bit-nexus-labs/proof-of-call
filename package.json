@@ -1,0 +1,16 @@
+{
+  "name": "proof-of-call",
+  "version": "0.1.0",
+  "description": "Exit-liquidity warnings for long-tail Solana tokens, anchored on Solana before the outcome and graded with Coingecko API data.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/main.js",
+    "collect-once": "node --no-warnings=ExperimentalWarning src/main.js --once",
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js"
+  },
+  "license": "MIT"
+}

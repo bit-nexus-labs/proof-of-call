@@ -1,0 +1,174 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS pools (
+  address        TEXT PRIMARY KEY,
+  name           TEXT,
+  base_token     TEXT,
+  dex            TEXT,
+  source         TEXT,
+  created_at     TEXT,
+  first_seen_at  INTEGER NOT NULL,
+  last_seen_at   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+  pool           TEXT NOT NULL,
+  ts             INTEGER NOT NULL,
+  liquidity_usd  REAL,
+  price_usd      REAL,
+  fdv_usd        REAL,
+  volume_h1      REAL,
+  volume_h6      REAL,
+  volume_h24     REAL,
+  buys_h1        INTEGER,
+  sells_h1       INTEGER,
+  buys_h6        INTEGER,
+  sells_h6       INTEGER,
+  buyers_h6      INTEGER,
+  sellers_h6     INTEGER,
+  PRIMARY KEY (pool, ts)
+);
+CREATE INDEX IF NOT EXISTS idx_snapshots_ts ON snapshots (ts);
+CREATE TABLE IF NOT EXISTS token_info (
+  token          TEXT PRIMARY KEY,
+  fetched_at     INTEGER NOT NULL,
+  json           TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signals (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  pool           TEXT NOT NULL,
+  token          TEXT,
+  is_control     INTEGER NOT NULL DEFAULT 0,
+  paired_with    INTEGER,
+  detected_at    INTEGER NOT NULL,
+  rules_json     TEXT NOT NULL,
+  reason         TEXT,
+  reviewer       TEXT NOT NULL,
+  base_liquidity REAL,
+  base_price     REAL,
+  base_volume24  REAL,
+  state          TEXT NOT NULL,
+  confirmed_at   INTEGER,
+  confirmed_by   TEXT,
+  outcome_24h    TEXT,
+  outcome_7d     TEXT,
+  last_graded_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_signals_pool ON signals (pool);
+CREATE TABLE IF NOT EXISTS runs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at     INTEGER NOT NULL,
+  finished_at    INTEGER,
+  pools_tracked  INTEGER,
+  snapshots      INTEGER,
+  api_calls      INTEGER,
+  error          TEXT
+);
+`;
+
+export function openDb(dataDir) {
+  if (dataDir !== ':memory:') mkdirSync(dataDir, { recursive: true });
+  const file = dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'proof-of-call.db');
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec(SCHEMA);
+  return db;
+}
+
+export function upsertPool(db, pool, source, now) {
+  db.prepare(`
+    INSERT INTO pools (address, name, base_token, dex, source, created_at, first_seen_at, last_seen_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(address) DO UPDATE SET last_seen_at = excluded.last_seen_at
+  `).run(pool.address, pool.name, pool.baseToken, pool.dex, source, pool.createdAt, now, now);
+}
+
+export function trackedPools(db, sinceMs, limit) {
+  return db.prepare(`
+    SELECT address FROM pools WHERE first_seen_at >= ? ORDER BY last_seen_at DESC LIMIT ?
+  `).all(sinceMs, limit).map((r) => r.address);
+}
+
+export function insertSnapshot(db, s) {
+  db.prepare(`
+    INSERT OR IGNORE INTO snapshots
+      (pool, ts, liquidity_usd, price_usd, fdv_usd, volume_h1, volume_h6, volume_h24,
+       buys_h1, sells_h1, buys_h6, sells_h6, buyers_h6, sellers_h6)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(s.pool, s.ts, s.liquidityUsd, s.priceUsd, s.fdvUsd, s.volumeH1, s.volumeH6, s.volumeH24,
+    s.buysH1, s.sellsH1, s.buysH6, s.sellsH6, s.buyersH6, s.sellersH6);
+}
+
+export function startRun(db, now) {
+  return Number(db.prepare('INSERT INTO runs (started_at) VALUES (?)').run(now).lastInsertRowid);
+}
+
+export function finishRun(db, id, result) {
+  db.prepare(`
+    UPDATE runs SET finished_at = ?, pools_tracked = ?, snapshots = ?, api_calls = ?, error = ? WHERE id = ?
+  `).run(result.finishedAt, result.poolsTracked, result.snapshots, result.apiCalls, result.error ?? null, id);
+}
+
+export function status(db) {
+  const count = (sql) => db.prepare(sql).get().n;
+  return {
+    pools: count('SELECT COUNT(*) n FROM pools'),
+    snapshots: count('SELECT COUNT(*) n FROM snapshots'),
+    signals: count('SELECT COUNT(*) n FROM signals WHERE is_control = 0'),
+    lastRun: db.prepare('SELECT * FROM runs ORDER BY id DESC LIMIT 1').get() ?? null,
+  };
+}
+
+export function latestSnapshot(db, pool) {
+  return db.prepare('SELECT * FROM snapshots WHERE pool = ? ORDER BY ts DESC LIMIT 1').get(pool) ?? null;
+}
+
+export function snapshotAtOrBefore(db, pool, ts) {
+  return db.prepare('SELECT * FROM snapshots WHERE pool = ? AND ts <= ? ORDER BY ts DESC LIMIT 1').get(pool, ts) ?? null;
+}
+
+export function snapshotsBetween(db, pool, from, to) {
+  return db.prepare('SELECT * FROM snapshots WHERE pool = ? AND ts > ? AND ts <= ? ORDER BY ts').all(pool, from, to);
+}
+
+export function poolRow(db, address) {
+  return db.prepare('SELECT * FROM pools WHERE address = ?').get(address) ?? null;
+}
+
+export function cachedTokenInfo(db, token, freshAfter) {
+  const row = db.prepare('SELECT json FROM token_info WHERE token = ? AND fetched_at >= ?').get(token, freshAfter);
+  return row ? JSON.parse(row.json) : null;
+}
+
+export function saveTokenInfo(db, token, info, now) {
+  db.prepare(`
+    INSERT INTO token_info (token, fetched_at, json) VALUES (?, ?, ?)
+    ON CONFLICT(token) DO UPDATE SET fetched_at = excluded.fetched_at, json = excluded.json
+  `).run(token, now, JSON.stringify(info));
+}
+
+export function hasOpenSignal(db, pool) {
+  return !!db.prepare(`SELECT 1 FROM signals WHERE pool = ? AND state IN ('detected','monitoring','confirmed') AND outcome_7d IS NULL`).get(pool);
+}
+
+export function insertSignal(db, s) {
+  return Number(db.prepare(`
+    INSERT INTO signals (pool, token, is_control, paired_with, detected_at, rules_json, reason, reviewer,
+      base_liquidity, base_price, base_volume24, state)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected')
+  `).run(s.pool, s.token, s.isControl ? 1 : 0, s.pairedWith ?? null, s.detectedAt, JSON.stringify(s.rules),
+    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24).lastInsertRowid);
+}
+
+export function openSignals(db) {
+  return db.prepare('SELECT * FROM signals WHERE outcome_7d IS NULL').all();
+}
+
+export function updateSignal(db, id, f) {
+  db.prepare(`
+    UPDATE signals SET state = ?, confirmed_at = ?, confirmed_by = ?, outcome_24h = ?, outcome_7d = ?, last_graded_at = ?
+    WHERE id = ?
+  `).run(f.state, f.confirmedAt ?? null, f.confirmedBy ?? null, f.outcome24h ?? null, f.outcome7d ?? null, f.gradedAt, id);
+}

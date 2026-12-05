@@ -1,0 +1,40 @@
+{
+  "_about": "Every threshold here is this project's own choice, not a Coingecko field.",
+  "network": "solana",
+  "universe": {
+    "min_liquidity_usd": 10000,
+    "trending_pages": 3,
+    "new_pools_pages": 2,
+    "new_pool_min_tx_h1": 20,
+    "max_tracked_pools": 300,
+    "track_days": 7
+  },
+  "schedule": {
+    "snapshot_minutes": 15
+  },
+  "api": {
+    "base_url": "https://pro-api.coingecko.com/api/v3",
+    "multi_chunk": 30,
+    "min_ms_between_calls": 250,
+    "retries": 3
+  },
+  "rules": {
+    "lookback_hours": 6,
+    "liquidity_drop": 0.3,
+    "max_price_drop_while_draining": 0.3,
+    "sell_buy_ratio": 2,
+    "min_tx_h6": 30,
+    "top10_pct": 50,
+    "min_rules_for_candidate": 2,
+    "token_info_cache_hours": 6
+  },
+  "grading": {
+    "_about": "A warning is confirmed if, within the window, any of these happens.",
+    "window_days": 7,
+    "early_check_hours": 24,
+    "liquidity_drop": 0.5,
+    "price_drop": 0.7,
+    "volume_floor_ratio": 0.05,
+    "control_per_signal": 1
+  }
+}
