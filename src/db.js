@@ -57,6 +57,25 @@ CREATE TABLE IF NOT EXISTS signals (
   last_graded_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_signals_pool ON signals (pool);
+CREATE TABLE IF NOT EXISTS events (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind           TEXT NOT NULL,
+  signal_id      INTEGER NOT NULL,
+  created_at     INTEGER NOT NULL,
+  json           TEXT NOT NULL,
+  leaf           TEXT NOT NULL,
+  batch_id       INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_events_batch ON events (batch_id);
+CREATE TABLE IF NOT EXISTS batches (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at     INTEGER NOT NULL,
+  root           TEXT NOT NULL,
+  count          INTEGER NOT NULL,
+  memo           TEXT NOT NULL,
+  signature      TEXT NOT NULL,
+  cluster        TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS runs (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at     INTEGER NOT NULL,
@@ -171,4 +190,46 @@ export function updateSignal(db, id, f) {
     UPDATE signals SET state = ?, confirmed_at = ?, confirmed_by = ?, outcome_24h = ?, outcome_7d = ?, last_graded_at = ?
     WHERE id = ?
   `).run(f.state, f.confirmedAt ?? null, f.confirmedBy ?? null, f.outcome24h ?? null, f.outcome7d ?? null, f.gradedAt, id);
+}
+
+export function insertEvent(db, e) {
+  db.prepare('INSERT INTO events (kind, signal_id, created_at, json, leaf) VALUES (?, ?, ?, ?, ?)')
+    .run(e.kind, e.signalId, e.createdAt, e.json, e.leaf);
+}
+
+export function pendingEvents(db) {
+  return db.prepare('SELECT * FROM events WHERE batch_id IS NULL ORDER BY id').all();
+}
+
+export function saveBatch(db, b, eventIds) {
+  db.exec('BEGIN');
+  try {
+    const id = Number(db.prepare(`
+      INSERT INTO batches (created_at, root, count, memo, signature, cluster) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(b.createdAt, b.root, b.count, b.memo, b.signature, b.cluster).lastInsertRowid);
+    const mark = db.prepare('UPDATE events SET batch_id = ? WHERE id = ?');
+    for (const eid of eventIds) mark.run(id, eid);
+    db.exec('COMMIT');
+    return id;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function lastBatch(db) {
+  return db.prepare('SELECT * FROM batches ORDER BY id DESC LIMIT 1').get() ?? null;
+}
+
+export function eventWithBatch(db, eventId) {
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  if (!event) return null;
+  const batch = event.batch_id ? db.prepare('SELECT * FROM batches WHERE id = ?').get(event.batch_id) : null;
+  const leaves = batch ? db.prepare('SELECT leaf FROM events WHERE batch_id = ? ORDER BY id').all(batch.id).map((r) => r.leaf) : [];
+  const ids = batch ? db.prepare('SELECT id FROM events WHERE batch_id = ? ORDER BY id').all(batch.id).map((r) => r.id) : [];
+  return { event, batch, leaves, index: ids.indexOf(event.id) };
+}
+
+export function signalById(db, id) {
+  return db.prepare('SELECT * FROM signals WHERE id = ?').get(id) ?? null;
 }

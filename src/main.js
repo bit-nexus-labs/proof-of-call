@@ -1,9 +1,12 @@
 import http from 'node:http';
+import path from 'node:path';
 import { loadConfig } from './config.js';
 import { createClient } from './coingecko.js';
-import { openDb, startRun, finishRun, status } from './db.js';
+import { openDb, startRun, finishRun, status, lastBatch } from './db.js';
 import { runCycle } from './collector.js';
 import { accuracy } from './grader.js';
+import { loadOrCreateWallet, createRpc } from './solana.js';
+import { anchorPending, isDue, proofFor } from './anchor.js';
 
 const cfg = loadConfig();
 
@@ -19,8 +22,30 @@ const client = createClient({
   minMsBetweenCalls: cfg.api.min_ms_between_calls,
   retries: cfg.api.retries,
 });
+const wallet = loadOrCreateWallet(path.join(cfg.dataDir, `agent-wallet-${cfg.cluster}.json`));
+const rpc = createRpc(cfg.rpcUrl);
+console.log(`agent wallet (${cfg.cluster}): ${wallet.address}`);
 
 let running = false;
+
+async function ensureDevnetFunds() {
+  if (cfg.cluster !== 'devnet') return;
+  const { value } = await rpc('getBalance', [wallet.address]);
+  if (value >= cfg.anchor.devnet_airdrop_below_lamports) return;
+  await rpc('requestAirdrop', [wallet.address, 1_000_000_000]);
+  console.log('requested devnet airdrop');
+}
+
+async function maybeAnchor(now) {
+  if (!isDue(db, now, cfg.anchor.every_minutes)) return;
+  try {
+    await ensureDevnetFunds();
+    const b = await anchorPending({ db, rpc, wallet, cluster: cfg.cluster, now });
+    if (b) console.log(`anchored batch ${b.id}: ${b.count} events, root ${b.root}, tx ${b.signature}`);
+  } catch (err) {
+    console.error(`anchor failed: ${err.message}`);
+  }
+}
 
 async function cycle() {
   if (running) return;
@@ -38,32 +63,42 @@ async function cycle() {
       apiCalls: client.stats.calls - callsBefore, error: err.message,
     });
     console.error(`cycle failed: ${err.message}`);
-  } finally {
-    running = false;
   }
+  await maybeAnchor(Date.now());
+  running = false;
 }
 
-function serve() {
-  const server = http.createServer((req, res) => {
-    if (req.url === '/health') {
-      res.writeHead(200, { 'content-type': 'text/plain' });
-      return res.end('ok');
-    }
-    if (req.url === '/api/status') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ ...status(db), accuracy: accuracy(db), apiCalls: client.stats.calls }));
-    }
-    res.writeHead(404);
-    res.end();
-  });
-  server.listen(cfg.port, () => console.log(`listening on ${cfg.port}`));
+function sendJson(res, code, body) {
+  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+  res.end(JSON.stringify(body));
+}
+
+function route(req, res) {
+  const url = new URL(req.url, 'http://local');
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    return res.end('ok');
+  }
+  if (url.pathname === '/api/status') {
+    return sendJson(res, 200, {
+      ...status(db), accuracy: accuracy(db), apiCalls: client.stats.calls,
+      solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
+    });
+  }
+  const proof = url.pathname.match(/^\/api\/proof\/(\d+)$/);
+  if (proof) {
+    const p = proofFor(db, Number(proof[1]));
+    return p ? sendJson(res, 200, p) : sendJson(res, 404, { error: 'not found' });
+  }
+  res.writeHead(404);
+  res.end();
 }
 
 if (process.argv.includes('--once')) {
   await cycle();
   console.log(JSON.stringify(status(db), null, 2));
 } else {
-  serve();
+  http.createServer(route).listen(cfg.port, () => console.log(`listening on ${cfg.port}`));
   await cycle();
   setInterval(cycle, cfg.schedule.snapshot_minutes * 60 * 1000);
 }

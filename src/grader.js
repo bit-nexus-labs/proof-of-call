@@ -1,6 +1,7 @@
 // Grades warnings and control pools against later snapshots.
 
-import { openSignals, snapshotsBetween, updateSignal } from './db.js';
+import { openSignals, snapshotsBetween, updateSignal, signalById } from './db.js';
+import { recordGradeIfChanged } from './events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -46,6 +47,7 @@ export function gradeAll({ db, cfg, now }) {
     const end = signal.detected_at + cfg.grading.window_days * 24 * HOUR_MS;
     const snaps = snapshotsBetween(db, signal.pool, signal.detected_at, Math.min(now, end));
     updateSignal(db, signal.id, gradeSignal(signal, snaps, cfg.grading, now));
+    recordGradeIfChanged(db, signal, signalById(db, signal.id), now);
     graded++;
   }
   return graded;

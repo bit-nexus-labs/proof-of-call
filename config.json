@@ -36,5 +36,9 @@
     "price_drop": 0.7,
     "volume_floor_ratio": 0.05,
     "control_per_signal": 1
+  },
+  "anchor": {
+    "every_minutes": 60,
+    "devnet_airdrop_below_lamports": 10000000
   }
 }

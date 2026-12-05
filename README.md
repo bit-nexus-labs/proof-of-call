@@ -8,7 +8,7 @@ Built for the Long Tail hackathon (Coingecko API × Superteam), December 2026. W
 
 - [x] Collector: tracks trending and new Solana pools (liquidity ≥ $10k) and snapshots them every 15 minutes
 - [x] Warning rules (R1–R4) and signal states: detected → monitoring → confirmed / invalidated
-- [ ] Hourly Merkle root of signals in a Solana Memo transaction
+- [x] Hourly Merkle root of warnings and grades in a Solana Memo transaction (devnet first, then mainnet)
 - [x] Self-grading at 24h and 7 days against a random control pool picked at the same moment
 - [ ] AI review of each candidate
 - [ ] Web pages and "check my wallet" with Phantom
@@ -51,7 +51,19 @@ The API key stays on the server and is sent only as a request header. It is neve
 
 ## How Solana is used
 
-Coming next: an hourly Memo transaction on Solana mainnet with the Merkle root of all new warnings and grades, so anyone can check that a warning existed before the outcome. Plus a Phantom wallet check.
+**Proof that a warning existed before the outcome.** Every new warning, control pick and grade change becomes an event: a canonical JSON record (keys sorted) and its sha256 hash. Once an hour the agent builds a Merkle tree over the new events and sends one Memo transaction to Solana with the root:
+
+```
+proof-of-call:v1 n=<events> t=<unix time> root=<sha256 hex>
+```
+
+`GET /api/proof/{eventId}` returns the record, its hash, the Merkle path, the root and the transaction signature. To check it yourself: hash the record (sha256 of the canonical JSON), walk the path to the root, and compare with the memo in the transaction on Solscan. The block time of that transaction proves when the warning was written down.
+
+The agent signs with its own wallet, created on the server's disk on first start; the secret never leaves the server. Set `SOLANA_CLUSTER` to `devnet` (default) or `mainnet-beta`, and optionally `SOLANA_RPC_URL`. A memo costs about 0.000005 SOL, so a month of hourly anchors costs well under 0.01 SOL.
+
+The transaction is built and signed with Node's built-in crypto (no Solana SDK): a legacy message with the agent as fee payer and one instruction to the Memo program.
+
+Coming next: a Phantom wallet check.
 
 ## Data attribution
 

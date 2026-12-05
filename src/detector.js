@@ -5,6 +5,7 @@ import {
   latestSnapshot, snapshotAtOrBefore, poolRow, cachedTokenInfo, saveTokenInfo,
   hasOpenSignal, insertSignal,
 } from './db.js';
+import { recordSignal } from './events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -54,12 +55,14 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
       reason: verdict.reason, reviewer: verdict.reviewer, ...baseline(c.latest),
     });
     created.push(id);
+    recordSignal(db, id, now);
     const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool)), random);
     if (control) {
-      insertSignal(db, {
+      const controlId = insertSignal(db, {
         pool: control.pool, token: poolRow(db, control.pool)?.base_token, isControl: true, pairedWith: id,
         detectedAt: now, rules: [], reviewer: 'control', ...baseline(control.latest),
       });
+      recordSignal(db, controlId, now);
     }
   }
   return { evaluated: results.length, signals: created.length };
