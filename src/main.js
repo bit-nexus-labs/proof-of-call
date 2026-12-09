@@ -124,7 +124,7 @@ function route(req, res) {
   }
   if (p === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), accuracy: accuracy(db), reviews: reviewStats(db),
+      ...status(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0), reviews: reviewStats(db),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });
@@ -132,12 +132,15 @@ function route(req, res) {
   if (p === '/api/signals') {
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
     const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
-    return sendJson(res, 200, listSignals(db, { limit, offset }));
+    // Warnings made on pools that were already empty (before the 9 Dec 2026 fix) are left out of
+    // the pages; ?all=1 still returns them, since they are part of the sealed record.
+    const minLiquidity = url.searchParams.get('all') === '1' ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
+    return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity }));
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);
   if (one) {
     const d = signalDetail(db, Number(one[1]));
-    return d ? sendJson(res, 200, d) : sendJson(res, 404, { error: 'not found' });
+    return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0 }) : sendJson(res, 404, { error: 'not found' });
   }
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
   const proof = p.match(/^\/api\/proof\/(\d+)$/);

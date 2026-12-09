@@ -31,8 +31,12 @@ async function discover(client, db, cfg, now) {
 
 async function snapshot(client, db, cfg, now) {
   const since = now - cfg.universe.track_days * DAY_MS;
-  const watched = trackedPools(db, since, cfg.universe.max_tracked_pools);
-  const graded = openSignals(db).map((sig) => sig.pool);
+  const deadBefore = now - (cfg.universe.drop_dead_after_hours ?? 24 * 7) * 60 * 60 * 1000;
+  const watched = trackedPools(db, since, cfg.universe.max_tracked_pools, deadBefore);
+  // Warnings made on already empty pools (before 9 Dec 2026) are out of the score, so their pools
+  // are not worth an API call any more.
+  const floor = cfg.rules.min_liquidity_at_warning_usd ?? 0;
+  const graded = openSignals(db).filter((sig) => (sig.base_liquidity ?? 0) >= floor).map((sig) => sig.pool);
   const addresses = [...new Set([...watched, ...graded])];
   let written = 0;
   for (const group of chunk(addresses, cfg.api.multi_chunk)) {

@@ -91,3 +91,52 @@ test('accuracy keeps warnings and control apart', async () => {
   assert.equal(a.control.total, 1);
   assert.equal(a.control.confirmedSoFar, 0);
 });
+
+test('an already empty pool gets no warning, cannot be a control, and old ones stay out of the score', async () => {
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  const c2 = { ...cfg, rules: { ...cfg.rules, min_liquidity_at_warning_usd: 10000 } };
+  for (const p of ['dead', 'calm1']) {
+    upsertPool(db, { address: p, name: p, baseToken: `tok_${p}`, dex: 'x', createdAt: null }, 'trending', now - 7 * H);
+    insertSnapshot(db, snap(p, now - 6 * H));
+  }
+  insertSnapshot(db, snap('dead', now, { liq: 0.006, price: 1, buys: 20, sells: 60 }));
+  insertSnapshot(db, snap('calm1', now));
+  saveTokenInfo(db, 'tok_dead', {}, now);
+  const r = await detect({ client: null, db, cfg: c2, now, pools: ['dead', 'calm1'], random: () => 0 });
+  assert.equal(r.signals, 0);
+  // a warning recorded under the old rules is kept but not counted
+  db.prepare(`INSERT INTO signals (pool, is_control, detected_at, rules_json, reviewer, base_liquidity, state, outcome_24h)
+    VALUES ('dead', 0, ?, '[]', 'rules', 0.006, 'confirmed', 'confirmed')`).run(now);
+  db.prepare(`INSERT INTO signals (pool, is_control, paired_with, detected_at, rules_json, reviewer, base_liquidity, state, outcome_24h)
+    VALUES ('calm1', 1, 1, ?, '[]', 'control', 100000, 'monitoring', 'not_yet')`).run(now);
+  const a = accuracy(db, 10000);
+  assert.equal(a.warnings.total, 0);
+  assert.equal(a.control.total, 0);
+  assert.equal(a.excludedWarnings, 1);
+});
+
+test('a pool whose numbers have not moved for hours is skipped as frozen data', async () => {
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  const c2 = { ...cfg, rules: { ...cfg.rules, frozen_hours: 2 } };
+  upsertPool(db, { address: 'ice', name: 'ice', baseToken: 'tok_ice', dex: 'x', createdAt: null }, 'trending', now - 7 * H);
+  insertSnapshot(db, snap('ice', now - 6 * H));
+  for (let k = 8; k >= 0; k--) insertSnapshot(db, snap('ice', now - k * 0.25 * H, { liq: 60000, price: 0.95, buys: 20, sells: 60 }));
+  saveTokenInfo(db, 'tok_ice', {}, now);
+  const r = await detect({ client: null, db, cfg: c2, now, pools: ['ice'], random: () => 0 });
+  assert.equal(r.signals, 0);
+});
+
+test('pools that stay empty stop being tracked, and come back when they are discovered again', async () => {
+  const { trackedPools, markPoolHealth } = await import('../src/db.js');
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  upsertPool(db, { address: 'gone', name: 'gone', baseToken: 't', dex: 'x', createdAt: null }, 'new', now - 5 * H);
+  upsertPool(db, { address: 'live', name: 'live', baseToken: 't2', dex: 'x', createdAt: null }, 'new', now - 5 * H);
+  markPoolHealth(db, 'gone', false, now - 4 * H);
+  markPoolHealth(db, 'gone', false, now - 1 * H);
+  assert.deepEqual(trackedPools(db, 0, 10, now - 3 * H).sort(), ['live']);
+  upsertPool(db, { address: 'gone', name: 'gone', baseToken: 't', dex: 'x', createdAt: null }, 'trending', now);
+  assert.deepEqual(trackedPools(db, 0, 10, now - 3 * H).sort(), ['gone', 'live']);
+});

@@ -41,7 +41,8 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn } from '/common.js';
+import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn, counted } from '/common.js';
+let MIN = 0;
 
 $('#top').innerHTML = header('');
 $('#foot').innerHTML = footer();
@@ -83,6 +84,7 @@ function head(s) {
       <h1>${esc(s.pool_name || 'Unnamed pool')}</h1>
       <p class="lede">On ${when(s.detected_at)} we warned that this token may soon be hard to sell. Here is why, and what happened next.</p>
       <div>${plainRules(s.rules)}</div>
+      ${counted(s, MIN) ? '' : `<p class="bad">Not in the score: when this warning was made the pool had almost no money left, so it came too late to help anyone. Since 9 Dec 2026 the agent doesn’t warn on pools with less than ${usd(MIN)} in them. This warning stays here because it is sealed on Solana.</p>`}
       <p class="muted">Money in the pool at the warning: <b>${usd(s.base_liquidity)}</b>. Daily trading: <b>${usd(s.base_volume24)}</b>.
       <a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>
     </div>
@@ -123,6 +125,7 @@ async function check(btn, eventId) {
 
 async function load() {
   const d = await getJson(`/api/signals/${id}`);
+  MIN = d.minLiquidity ?? 0;
   const s = d.signal;
   document.title = `${s.pool_name || 'Pool'} — Proof of Call`;
   $('#head').innerHTML = head(s);

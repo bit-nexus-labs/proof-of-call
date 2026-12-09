@@ -43,4 +43,5 @@ test('pages get warnings with their control pool, chart series and a working pro
   assert.equal(listSignals(db)[0].proof.signature, 'sig1');
   assert.equal(openWarningsByToken(db, ['tok_bad', 'other']).length, 1);
   assert.equal(signalDetail(db, 999), null);
+  assert.equal(listSignals(db, { minLiquidity: 1e9 }).length, 0, 'warnings on pools below the floor are left out');
 });

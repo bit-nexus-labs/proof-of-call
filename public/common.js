@@ -19,7 +19,7 @@ export function ago(ts) {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-export const when = (ts) => new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const when = (ts) => new Date(ts).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 export function usd(x) {
   if (x == null) return '—';
@@ -70,10 +70,13 @@ export function statePill(s) {
 export function verdictIn(detectedAt) {
   const left = detectedAt + 7 * 24 * 3600e3 - Date.now();
   if (left <= 0) return 'verdict due now';
-  const d = Math.floor(left / 86400e3);
-  const h = Math.round((left % 86400e3) / 3600e3);
+  const hours = Math.round(left / 3600e3);
+  const d = Math.floor(hours / 24);
+  const h = hours % 24;
   return d ? `final verdict in ${d} d ${h} h` : `final verdict in ${h} h`;
 }
+
+export const counted = (s, min) => (s.base_liquidity ?? 0) >= min;
 
 export function reviewerPill(reviewer) {
   if (String(reviewer).startsWith('ai:')) return `<span class="pill ai" title="${esc(reviewer)}">AI checked</span>`;

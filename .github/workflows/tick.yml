@@ -1,0 +1,14 @@
+# Wakes the agent every 15 minutes so it collects a new snapshot.
+# The agent itself decides whether a run is due, so an extra call does no harm.
+name: tick
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS -X POST --max-time 120 https://proof-of-call-production.up.railway.app/api/tick

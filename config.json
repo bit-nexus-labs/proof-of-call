@@ -3,11 +3,13 @@
   "network": "solana",
   "universe": {
     "min_liquidity_usd": 10000,
-    "trending_pages": 3,
-    "new_pools_pages": 2,
+    "trending_pages": 5,
+    "new_pools_pages": 5,
     "new_pool_min_tx_h1": 20,
-    "max_tracked_pools": 300,
-    "track_days": 7
+    "max_tracked_pools": 450,
+    "track_days": 7,
+    "drop_dead_after_hours": 3,
+    "_about_dead": "Pools that stay empty (below the warning floor) or frozen for this many hours stop being snapshotted, unless they have an open warning to grade. The freed API budget goes to more live pools."
   },
   "schedule": {
     "snapshot_minutes": 15,
@@ -27,7 +29,11 @@
     "min_tx_h6": 30,
     "top10_pct": 50,
     "min_rules_for_candidate": 2,
-    "token_info_cache_hours": 6
+    "token_info_cache_hours": 6,
+    "_about_min_liquidity": "A warning only makes sense while there is still money to exit into: pools below this at the moment of the check get no warning and cannot be a control.",
+    "min_liquidity_at_warning_usd": 10000,
+    "frozen_hours": 2,
+    "_about_frozen": "Pools whose liquidity, price and 24h volume have not changed at all for this many hours are skipped: the data has stopped updating."
   },
   "grading": {
     "_about": "A warning is confirmed if, within the window, any of these happens.",

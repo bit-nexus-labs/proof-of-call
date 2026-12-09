@@ -17,7 +17,7 @@ function shape(row) {
   return { ...rest, rules };
 }
 
-export function listSignals(db, { limit = 50, offset = 0 } = {}) {
+export function listSignals(db, { limit = 50, offset = 0, minLiquidity = 0 } = {}) {
   const rows = db.prepare(`
     SELECT s.*, p.name AS pool_name, p.dex,
       c.id AS control_id, c.pool AS control_pool, c.state AS control_state,
@@ -26,10 +26,10 @@ export function listSignals(db, { limit = 50, offset = 0 } = {}) {
     LEFT JOIN pools p ON p.address = s.pool
     LEFT JOIN signals c ON c.paired_with = s.id AND c.is_control = 1
     LEFT JOIN pools cp ON cp.address = c.pool
-    WHERE s.is_control = 0
+    WHERE s.is_control = 0 AND COALESCE(s.base_liquidity, 0) >= ?
     ORDER BY s.detected_at DESC, s.id DESC
     LIMIT ? OFFSET ?
-  `).all(limit, offset);
+  `).all(minLiquidity, limit, offset);
   return rows.map((r) => {
     const first = db.prepare(`
       SELECT e.id AS event_id, b.signature, b.cluster FROM events e LEFT JOIN batches b ON b.id = e.batch_id

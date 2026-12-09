@@ -3,7 +3,7 @@
 import { marketRules, tokenRules } from './rules.js';
 import {
   latestSnapshot, snapshotAtOrBefore, poolRow, cachedTokenInfo, saveTokenInfo,
-  hasOpenSignal, insertSignal, saveReview, recentVeto,
+  hasOpenSignal, insertSignal, saveReview, recentVeto, snapshotsBetween, markPoolHealth,
 } from './db.js';
 import { candidateFacts } from './review.js';
 import { recordSignal } from './events.js';
@@ -28,10 +28,24 @@ export function pickControl(candidates, random = Math.random) {
   return candidates[Math.floor(random() * candidates.length)];
 }
 
+// Numbers that have not moved at all for hours mean the data source has stopped updating
+// this pool (a dead or migrated pool), not that the market is calm. Such pools are skipped.
+export function isFrozen(db, pool, now, hours) {
+  if (!hours) return false;
+  const snaps = snapshotsBetween(db, pool, now - hours * HOUR_MS, now);
+  if (snaps.length < 4) return false;
+  const key = (x) => `${x.liquidity_usd}|${x.price_usd}|${x.volume_h24}`;
+  return snaps.every((x) => key(x) === key(snaps[0]));
+}
+
 async function evaluatePool(ctx, pool) {
   const { client, db, cfg, now } = ctx;
   const latest = latestSnapshot(db, pool);
   if (!latest || latest.ts !== now) return { kind: 'stale' };
+  // An already empty pool is past the point of a warning (and often a dead or migrated pool
+  // whose numbers no longer move). It can be neither a warning nor a control.
+  if (!(latest.liquidity_usd >= (cfg.rules.min_liquidity_at_warning_usd ?? 0))) return { kind: 'empty', pool };
+  if (isFrozen(db, pool, now, cfg.rules.frozen_hours ?? 0)) return { kind: 'frozen', pool };
   const earlier = snapshotAtOrBefore(db, pool, now - cfg.rules.lookback_hours * HOUR_MS);
   const market = marketRules(latest, earlier, cfg.rules);
   if (!market.length) return { kind: 'quiet', latest };
@@ -46,6 +60,10 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
   const ctx = { client, db, cfg, now };
   const results = [];
   for (const pool of pools) results.push({ pool, ...(await evaluatePool(ctx, pool)) });
+  for (const r of results) {
+    if (r.kind === 'stale') continue;
+    markPoolHealth(db, r.pool, r.kind !== 'empty' && r.kind !== 'frozen', now);
+  }
   const quiet = results.filter((r) => r.kind === 'quiet' && !hasOpenSignal(db, r.pool));
   const created = [];
   const vetoMs = (cfg.ai?.veto_hours ?? 6) * HOUR_MS;

@@ -94,6 +94,8 @@
 <script type="module">
 import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, verdictIn } from '/common.js';
 
+let MIN = 0;
+
 $('#top').innerHTML = header('/');
 $('#foot').innerHTML = footer();
 
@@ -166,8 +168,7 @@ async function loadCalls(first) {
 }
 $('#more').onclick = () => loadCalls(false);
 
-async function loadScore() {
-  const st = await getJson('/api/status');
+async function loadScore(st) {
   const w = st.accuracy.warnings, c = st.accuracy.control;
   $('#scoreboard').innerHTML = side('Pools we warned about', 'The pools where at least two danger signs fired.', w)
     + side('Random pools, for comparison', 'Picked by chance from the same list, at the same moment.', c);
@@ -176,6 +177,9 @@ async function loadScore() {
   $('#verdict-line').textContent = w.early.graded
     ? (rc > 0 ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones.` : `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`)
     : 'The first 24-hour results will appear here a day after the first warnings.';
+  if (st.accuracy.excludedWarnings) {
+    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">We only warn about pools that still have at least $${MIN.toLocaleString('en-US')} in them: a warning about an empty pool comes too late to help anyone. Before 9 Dec 2026 the agent also warned on empty pools; those ${st.accuracy.excludedWarnings} warnings are left out of this page and of the score.</p>`);
+  }
   const b = st.solana.lastBatch;
   const acct = `https://solscan.io/account/${esc(st.solana.wallet)}${st.solana.cluster === 'mainnet-beta' ? '' : '?cluster=' + esc(st.solana.cluster)}`;
   $('#wallet').innerHTML = `<h3 style="margin:0 0 8px;font-family:var(--display)">The agent’s own Solana wallet</h3>
@@ -185,8 +189,14 @@ async function loadScore() {
     <p class="fine">Watching ${st.pools.toLocaleString()} pools so far, ${st.snapshots.toLocaleString()} snapshots collected.</p>`;
 }
 
-loadCalls(true).catch((e) => { $('#calls').innerHTML = `<p class="bad">Couldn’t load warnings: ${esc(e.message)}. Refresh the page to try again.</p>`; });
-loadScore().catch((e) => { $('#scoreboard').innerHTML = `<p class="bad">Couldn’t load the score: ${esc(e.message)}. Refresh the page to try again.</p>`; });
+try {
+  const st = await getJson('/api/status');
+  MIN = st.rules?.min_liquidity_at_warning_usd ?? 0;
+  loadScore(st);
+  loadCalls(true).catch((e) => { $('#calls').innerHTML = `<p class="bad">Couldn’t load warnings: ${esc(e.message)}. Refresh the page to try again.</p>`; });
+} catch (e) {
+  $('#scoreboard').innerHTML = `<p class="bad">Couldn’t load the score: ${esc(e.message)}. Refresh the page to try again.</p>`;
+}
 </script>
 </body>
 </html>

@@ -41,7 +41,7 @@ const fast = { maxPerRun: 8, minMsBetweenCalls: 0 };
 test('facts carry only formatted numbers from the candidate', () => {
   const f = candidateFacts(candidate);
   assert.equal(f.liquidity_usd, '$60,000');
-  assert.equal(f.rules[0].liquidity_change_6h, '-40.0%');
+  assert.equal(f.rules[0].liquidity_fell_6h, '40.0%');
   assert.ok(isGrounded('Liquidity fell 40.0% in 6h while 60 sells hit the pool.', f));
   assert.ok(!isGrounded('Liquidity fell 75% in an hour.', f));
 });

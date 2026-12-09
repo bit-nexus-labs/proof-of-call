@@ -53,10 +53,22 @@ export function gradeAll({ db, cfg, now }) {
   return graded;
 }
 
-export function accuracy(db) {
+// Only pairs where both the warning and its control still had money in the pool at the moment
+// count. Before 9 Dec 2026 the agent also warned on pools that were already empty; those stay
+// on the record (they are sealed on Solana) but are left out of the score.
+export function countedPairs(db, minLiquidity) {
+  return db.prepare(`
+    SELECT s.id AS w, c.id AS c FROM signals s JOIN signals c ON c.paired_with = s.id AND c.is_control = 1
+    WHERE s.is_control = 0 AND s.base_liquidity >= ? AND c.base_liquidity >= ?
+  `).all(minLiquidity, minLiquidity);
+}
+
+export function accuracy(db, minLiquidity = 0) {
+  const pairs = countedPairs(db, minLiquidity);
+  const counted = new Set(pairs.flatMap((p) => [p.w, p.c]));
   const rows = db.prepare(`
-    SELECT is_control, outcome_24h, outcome_7d, state FROM signals
-  `).all();
+    SELECT id, is_control, outcome_24h, outcome_7d, state FROM signals
+  `).all().filter((r) => counted.has(r.id));
   const summarize = (list) => {
     const final = list.filter((r) => r.outcome_7d === 'confirmed' || r.outcome_7d === 'invalidated');
     const early = list.filter((r) => r.outcome_24h);
@@ -67,8 +79,11 @@ export function accuracy(db) {
       final: { graded: final.length, confirmed: final.filter((r) => r.outcome_7d === 'confirmed').length },
     };
   };
+  const all = db.prepare('SELECT COUNT(*) AS n FROM signals WHERE is_control = 0').get().n;
   return {
     warnings: summarize(rows.filter((r) => !r.is_control)),
     control: summarize(rows.filter((r) => r.is_control)),
+    excludedWarnings: all - pairs.length,
+    minLiquidity,
   };
 }

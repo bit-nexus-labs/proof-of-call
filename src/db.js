@@ -103,6 +103,8 @@ export function openDb(dataDir) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  // Added 9 Dec 2026: when a pool went empty or its data froze. Older databases get the column here.
+  try { db.exec('ALTER TABLE pools ADD COLUMN dead_since INTEGER'); } catch { /* already there */ }
   return db;
 }
 
@@ -110,14 +112,23 @@ export function upsertPool(db, pool, source, now) {
   db.prepare(`
     INSERT INTO pools (address, name, base_token, dex, source, created_at, first_seen_at, last_seen_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(address) DO UPDATE SET last_seen_at = excluded.last_seen_at
+    ON CONFLICT(address) DO UPDATE SET last_seen_at = excluded.last_seen_at, dead_since = NULL
   `).run(pool.address, pool.name, pool.baseToken, pool.dex, source, pool.createdAt, now, now);
 }
 
-export function trackedPools(db, sinceMs, limit) {
+// Pools to snapshot: seen within the tracking window, and not empty or frozen for longer than
+// deadBefore allows. Pools with an open warning are added by the caller, so grading never stops.
+export function trackedPools(db, sinceMs, limit, deadBefore = 0) {
   return db.prepare(`
-    SELECT address FROM pools WHERE first_seen_at >= ? ORDER BY last_seen_at DESC LIMIT ?
-  `).all(sinceMs, limit).map((r) => r.address);
+    SELECT address FROM pools
+    WHERE first_seen_at >= ? AND (dead_since IS NULL OR dead_since > ?)
+    ORDER BY last_seen_at DESC LIMIT ?
+  `).all(sinceMs, deadBefore, limit).map((r) => r.address);
+}
+
+export function markPoolHealth(db, pool, alive, now) {
+  db.prepare(`UPDATE pools SET dead_since = CASE WHEN ? THEN NULL ELSE COALESCE(dead_since, ?) END WHERE address = ?`)
+    .run(alive ? 1 : 0, now, pool);
 }
 
 export function insertSnapshot(db, s) {
