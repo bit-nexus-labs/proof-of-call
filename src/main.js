@@ -2,11 +2,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { loadConfig } from './config.js';
 import { createClient } from './coingecko.js';
-import { openDb, startRun, finishRun, status, lastBatch } from './db.js';
+import { openDb, startRun, finishRun, status, lastBatch, reviewStats } from './db.js';
 import { runCycle } from './collector.js';
 import { accuracy } from './grader.js';
 import { loadOrCreateWallet, createRpc } from './solana.js';
 import { anchorPending, isDue, proofFor } from './anchor.js';
+import { createReviewer } from './review.js';
 
 const cfg = loadConfig();
 
@@ -25,6 +26,19 @@ const client = createClient({
 const wallet = loadOrCreateWallet(path.join(cfg.dataDir, `agent-wallet-${cfg.cluster}.json`));
 const rpc = createRpc(cfg.rpcUrl);
 console.log(`agent wallet (${cfg.cluster}): ${wallet.address}`);
+
+const geminiKey = process.env.GEMINI_API_KEY || '';
+const models = [process.env.GEMINI_MODEL, ...(cfg.ai?.models ?? [])].filter(Boolean);
+const reviewer = geminiKey
+  ? createReviewer({
+    apiKey: geminiKey,
+    models,
+    maxPerRun: cfg.ai?.max_reviews_per_run,
+    minMsBetweenCalls: cfg.ai?.min_ms_between_calls,
+    log: (m) => console.log(m),
+  })
+  : null;
+console.log(reviewer ? `ai review: on (${models.join(', ')})` : 'ai review: off (GEMINI_API_KEY not set), rules only');
 
 let running = false;
 
@@ -54,9 +68,9 @@ async function cycle() {
   const callsBefore = client.stats.calls;
   const runId = startRun(db, now);
   try {
-    const r = await runCycle({ client, db, cfg, now });
+    const r = await runCycle({ client, db, cfg, now, review: reviewer?.review });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
-    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} graded=${r.graded}`);
+    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} graded=${r.graded}`);
   } catch (err) {
     finishRun(db, runId, {
       finishedAt: Date.now(), poolsTracked: null, snapshots: null,
@@ -81,7 +95,7 @@ function route(req, res) {
   }
   if (url.pathname === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), accuracy: accuracy(db), apiCalls: client.stats.calls,
+      ...status(db), accuracy: accuracy(db), reviews: reviewStats(db), apiCalls: client.stats.calls,
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
     });
   }

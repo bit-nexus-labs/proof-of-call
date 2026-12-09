@@ -40,5 +40,17 @@
   "anchor": {
     "every_minutes": 60,
     "devnet_airdrop_below_lamports": 10000000
+  },
+  "ai": {
+    "_about": "Optional AI review of rules candidates. Models are tried in order: a missing model or a used-up daily quota moves to the next one. Free tier on 09.12.2026: 3.5 and 3.1 Flash Lite give 500 requests a day each.",
+    "models": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-3.1-flash-lite-preview",
+      "gemini-2.5-flash-lite"
+    ],
+    "max_reviews_per_run": 5,
+    "min_ms_between_calls": 4000,
+    "veto_hours": 6
   }
 }

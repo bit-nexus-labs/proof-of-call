@@ -3,8 +3,9 @@
 import { marketRules, tokenRules } from './rules.js';
 import {
   latestSnapshot, snapshotAtOrBefore, poolRow, cachedTokenInfo, saveTokenInfo,
-  hasOpenSignal, insertSignal,
+  hasOpenSignal, insertSignal, saveReview, recentVeto,
 } from './db.js';
+import { candidateFacts } from './review.js';
 import { recordSignal } from './events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -38,7 +39,7 @@ async function evaluatePool(ctx, pool) {
   const token = poolRow(db, pool)?.base_token;
   const fired = token ? [...market, ...tokenRules(await tokenInfo(client, db, cfg, token, now), cfg.rules)] : market;
   if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak' };
-  return { kind: 'candidate', pool, token, latest, rules: fired };
+  return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, rules: fired };
 }
 
 export async function detect({ client, db, cfg, now, pools, review, random = Math.random }) {
@@ -47,9 +48,14 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
   for (const pool of pools) results.push({ pool, ...(await evaluatePool(ctx, pool)) });
   const quiet = results.filter((r) => r.kind === 'quiet' && !hasOpenSignal(db, r.pool));
   const created = [];
+  const vetoMs = (cfg.ai?.veto_hours ?? 6) * HOUR_MS;
+  let vetoed = 0;
   for (const c of results.filter((r) => r.kind === 'candidate')) {
+    // A pool the reviewer declined recently is not sent again on every 15-minute cycle.
+    if (review && recentVeto(db, c.pool, now - vetoMs)) continue;
     const verdict = review ? await review(c) : { warn: true, reason: null, reviewer: 'rules' };
-    if (!verdict.warn) continue;
+    if (review) saveReview(db, { pool: c.pool, ts: now, ...verdict, facts: candidateFacts(c) });
+    if (!verdict.warn) { vetoed++; continue; }
     const id = insertSignal(db, {
       pool: c.pool, token: c.token, detectedAt: now, rules: c.rules,
       reason: verdict.reason, reviewer: verdict.reviewer, ...baseline(c.latest),
@@ -65,5 +71,5 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
       recordSignal(db, controlId, now);
     }
   }
-  return { evaluated: results.length, signals: created.length };
+  return { evaluated: results.length, signals: created.length, vetoed };
 }

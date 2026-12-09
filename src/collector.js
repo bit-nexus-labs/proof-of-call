@@ -50,5 +50,5 @@ export async function runCycle({ client, db, cfg, now = Date.now(), review }) {
   const { tracked, written, addresses } = await snapshot(client, db, cfg, now);
   const found = await detect({ client, db, cfg, now, pools: addresses, review });
   const graded = gradeAll({ db, cfg, now });
-  return { discovered, poolsTracked: tracked, snapshots: written, signals: found.signals, graded };
+  return { discovered, poolsTracked: tracked, snapshots: written, signals: found.signals, vetoed: found.vetoed, graded };
 }

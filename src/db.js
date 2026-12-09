@@ -76,6 +76,16 @@ CREATE TABLE IF NOT EXISTS batches (
   signature      TEXT NOT NULL,
   cluster        TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reviews (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  pool           TEXT NOT NULL,
+  ts             INTEGER NOT NULL,
+  reviewer       TEXT NOT NULL,
+  warn           INTEGER NOT NULL,
+  reason         TEXT,
+  facts_json     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_pool ON reviews (pool, ts);
 CREATE TABLE IF NOT EXISTS runs (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at     INTEGER NOT NULL,
@@ -232,4 +242,17 @@ export function eventWithBatch(db, eventId) {
 
 export function signalById(db, id) {
   return db.prepare('SELECT * FROM signals WHERE id = ?').get(id) ?? null;
+}
+
+export function saveReview(db, r) {
+  db.prepare('INSERT INTO reviews (pool, ts, reviewer, warn, reason, facts_json) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(r.pool, r.ts, r.reviewer, r.warn ? 1 : 0, r.reason ?? null, JSON.stringify(r.facts ?? {}));
+}
+
+export function recentVeto(db, pool, since) {
+  return db.prepare('SELECT id FROM reviews WHERE pool = ? AND warn = 0 AND ts >= ? LIMIT 1').get(pool, since) ?? null;
+}
+
+export function reviewStats(db) {
+  return db.prepare(`SELECT reviewer, SUM(warn) AS warned, SUM(1 - warn) AS vetoed FROM reviews GROUP BY reviewer`).all();
 }
