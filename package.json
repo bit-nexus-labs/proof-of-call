@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning src/main.js",
     "collect-once": "node --no-warnings=ExperimentalWarning src/main.js --once",
-    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js"
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js",
+    "tick": "node src/tick.js"
   },
   "license": "MIT"
 }

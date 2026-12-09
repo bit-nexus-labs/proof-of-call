@@ -10,7 +10,8 @@
     "track_days": 7
   },
   "schedule": {
-    "snapshot_minutes": 15
+    "snapshot_minutes": 15,
+    "min_tick_minutes": 12
   },
   "api": {
     "base_url": "https://pro-api.coingecko.com/api/v3",

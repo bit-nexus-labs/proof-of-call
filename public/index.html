@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of Call — a smoke alarm for small Solana tokens</title>
+<meta name="description" content="We warn when a small Solana token is getting hard to sell, seal every warning on Solana before we know if we're right, and then publish our score next to random pools.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar" id="top"></header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1>A smoke alarm for small Solana tokens.</h1>
+      <p class="lede">When money starts quietly leaving a token’s pool, it can soon be hard to sell. We warn you early, seal every warning on Solana before we know if we’re right, and then show our score in public.</p>
+      <div class="actions">
+        <a class="btn go" href="#warnings">See the latest warnings</a>
+        <a class="btn quiet" href="#score">Are the warnings right?</a>
+      </div>
+    </div>
+    <div id="hero-ticket" aria-live="polite">
+      <div class="ticket"><p class="kicker">Loading the latest warning…</p></div>
+    </div>
+  </div>
+
+  <section class="block" id="how"><div class="wrap">
+    <h2>How it works</h2>
+    <p class="intro">Four steps, every day, without a human in the loop.</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Watch</h3><p>Every 15 minutes we check hundreds of small Solana pools with CoinGecko data: how much money is in each pool, the price, and how many people buy and sell.</p></div>
+      <div class="step"><div class="n">2</div><h3>Warn</h3><p>When at least two danger signs appear at once, an AI reviewer looks at the numbers and writes a short warning in plain words.</p></div>
+      <div class="step"><div class="n">3</div><h3>Seal</h3><p>Every hour we write a fingerprint of all new warnings into a Solana transaction. After that, nobody, not even us, can change or delete a warning.</p></div>
+      <div class="step"><div class="n">4</div><h3>Score</h3><p>After 24 hours and after 7 days we check what really happened, and compare it with random pools picked at the same moment.</p></div>
+    </div>
+  </div></section>
+
+  <section class="block" id="score"><div class="wrap">
+    <h2>Are the warnings right?</h2>
+    <p class="intro">Bad things happen to small tokens all the time, so a warning only means something if it beats chance. That’s why every warning is paired with a random pool from the same list, checked the same way.</p>
+    <div class="score" id="scoreboard"><div class="side"><p>Loading the score…</p></div></div>
+    <p class="verdict-line" id="verdict-line"></p>
+    <p class="fine">“Came true” means that within the time window the pool lost half of its money or more, the price fell 70% or more, or trading almost stopped. Each dot is one pool.</p>
+  </div></section>
+
+  <section class="block" id="signs"><div class="wrap">
+    <h2>The four danger signs</h2>
+    <p class="intro">A warning needs at least two of them at the same time.</p>
+    <div class="rules">
+      <div class="rule"><div class="ic" aria-hidden="true">💧</div><div><h3>Money is leaving the pool</h3><p>The pool lost 30% or more of its money in 6 hours, but the price has barely moved yet. When you sell, you sell into this money, so less of it means a worse exit.</p></div></div>
+      <div class="rule"><div class="ic" aria-hidden="true">🏃</div><div><h3>More sellers than buyers</h3><p>At least twice as many sells as buys in the last 6 hours. People are heading for the door.</p></div></div>
+      <div class="rule"><div class="ic" aria-hidden="true">🐋</div><div><h3>A few wallets own most of it</h3><p>The top 10 wallets hold more than half of all tokens. If they sell, the price collapses.</p></div></div>
+      <div class="rule"><div class="ic" aria-hidden="true">🔑</div><div><h3>The creator still has the keys</h3><p>The token can still be printed or frozen by its creator. Your share can shrink, or your tokens can be locked.</p></div></div>
+    </div>
+  </div></section>
+
+  <section class="block" id="warnings"><div class="wrap">
+    <h2>All warnings</h2>
+    <p class="intro">Newest first. Open any warning to see the chart, the full reasons and its seal on Solana.</p>
+    <div class="calls" id="calls"><p class="muted">Loading…</p></div>
+    <p class="more"><button class="btn quiet" id="more">Show older warnings</button></p>
+  </div></section>
+
+  <section class="block" id="check"><div class="wrap">
+    <h2>Don’t trust us. Check us.</h2>
+    <div class="check">
+      <div>
+        <p class="intro">Anyone can claim they “called it” after the fact. Here you can prove when each warning was made:</p>
+        <ol>
+          <li>Open a warning and press <b>Check the seal</b>.</li>
+          <li>Your browser downloads the warning, computes its fingerprint (a SHA-256 hash) and checks that it belongs to the batch written on Solana.</li>
+          <li>The Solana transaction has a time that nobody can change. If the fingerprint matches, the warning existed at that time.</li>
+        </ol>
+      </div>
+      <div class="wallet" id="wallet"><p class="muted">Loading…</p></div>
+    </div>
+  </div></section>
+
+  <section class="block" id="faq"><div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>What is a pool, and why does its money matter?</summary><p>Small tokens are traded in pools: a pot with the token on one side and SOL or USDC on the other. When you sell, you take money out of that pot. If the pot is draining, the same sale gets you less, and at some point there is almost nobody left to sell to.</p></details>
+    <details><summary>Is this financial advice?</summary><p>No. It’s a public experiment that tests whether simple danger signs predict trouble better than chance. The rules, the AI review and the verdicts are our own.</p></details>
+    <details><summary>Why Solana?</summary><p>Writing a seal costs a fraction of a cent and takes seconds, so we can seal every hour. That makes it cheap to prove that a warning existed before the outcome.</p></details>
+    <details><summary>Where does the data come from?</summary><p>All market data comes from the CoinGecko API: trending and new Solana pools, their liquidity, price, volume and trades, and token facts such as holder concentration and mint or freeze authority.</p></details>
+  </div></section>
+</main>
+
+<footer id="foot"></footer>
+
+<script type="module">
+import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, verdictIn } from '/common.js';
+
+$('#top').innerHTML = header('/');
+$('#foot').innerHTML = footer();
+
+function stamp(s) {
+  if (s.state === 'confirmed') return '<span class="stamp came animate">CAME TRUE</span>';
+  if (s.state === 'invalidated') return '<span class="stamp nope animate">DIDN’T HAPPEN</span>';
+  return '<span class="stamp wait">WATCHING</span>';
+}
+
+function ticket(s) {
+  const facts = (s.rules || []).map((r) => `<li>${esc(ruleFact(r))}</li>`).join('');
+  const later = s.state === 'detected' || s.state === 'monitoring' ? verdictIn(s.detected_at) : `verdict: ${outcome(s.state === 'confirmed' ? 'confirmed' : s.outcome_7d)}`;
+  return `<article class="ticket">
+    ${stamp(s)}
+    <p class="kicker">Warning #${s.id}, ${ago(s.detected_at)}</p>
+    <h3><a href="/signal?id=${s.id}">${esc(s.pool_name || 'Unnamed pool')}</a></h3>
+    <p class="claim">This token may soon be hard to sell.</p>
+    <ul>${facts}</ul>
+    ${s.reason ? `<p class="ai-note">${esc(s.reason)}</p>` : ''}
+    <div class="seal"><span class="seal-dot" aria-hidden="true"></span>
+      <div>${s.proof?.signature ? `Sealed on Solana: ${txLink(s.proof.signature, s.proof.cluster, 'see the transaction')}` : 'Will be sealed on Solana within the hour'}
+      <div style="color:#6a6253">${later}</div></div>
+    </div>
+  </article>`;
+}
+
+function dots(n, hits) {
+  const shown = Math.min(n, 120);
+  const hitShown = Math.round(n ? (hits / n) * shown : 0);
+  return `<div class="dots" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < hitShown ? 'hit' : ''}"></i>`).join('')}</div>`;
+}
+
+function side(title, note, a) {
+  const g = a.early.graded, c = a.early.confirmed;
+  return `<div class="side">
+    <h3>${title}</h3>
+    <p>${note}</p>
+    <div class="big">${pct(c, g)} <small>came true within 24 hours</small></div>
+    <p>${c} of ${g} checked pools${g > 120 ? ' (dots show the share)' : ''}</p>
+    ${dots(g, c)}
+  </div>`;
+}
+
+function call(s) {
+  return `<article class="call">
+    <div class="when"><a href="/signal?id=${s.id}">${ago(s.detected_at)}</a><br>${when(s.detected_at)}</div>
+    <div>
+      <p class="pool"><a href="/signal?id=${s.id}">${esc(s.pool_name || 'Unnamed pool')}</a></p>
+      ${plainRules(s.rules)}
+      ${s.reason ? `<p class="why">${esc(s.reason)}</p>` : ''}
+      <div style="margin-top:6px">${reviewerPill(s.reviewer)}</div>
+    </div>
+    <div>${statePill(s)}<div class="vs" style="margin-top:6px">After 24 h: ${outcome(s.outcome_24h)}</div>
+      <div class="vs">Random pool: ${s.control_id ? `<a href="/signal?id=${s.control_id}">${esc(s.control_name || 'control')}</a>, ${outcome(s.control_24h)}` : 'none'}</div></div>
+    <div class="proof">${s.proof?.signature ? txLink(s.proof.signature, s.proof.cluster, 'Sealed ✓') : '<span class="muted">sealing soon</span>'}</div>
+  </article>`;
+}
+
+let offset = 0;
+async function loadCalls(first) {
+  const list = await getJson(`/api/signals?limit=20&offset=${offset}`);
+  offset += list.length;
+  if (first) {
+    $('#hero-ticket').innerHTML = list.length ? ticket(list[0]) : '<div class="ticket"><p class="kicker">No warnings yet. The alarm is listening.</p></div>';
+    $('#calls').innerHTML = list.map(call).join('') || '<p class="muted">No warnings yet. The agent checks pools every 15 minutes.</p>';
+  } else {
+    $('#calls').insertAdjacentHTML('beforeend', list.map(call).join(''));
+  }
+  $('#more').hidden = list.length < 20;
+}
+$('#more').onclick = () => loadCalls(false);
+
+async function loadScore() {
+  const st = await getJson('/api/status');
+  const w = st.accuracy.warnings, c = st.accuracy.control;
+  $('#scoreboard').innerHTML = side('Pools we warned about', 'The pools where at least two danger signs fired.', w)
+    + side('Random pools, for comparison', 'Picked by chance from the same list, at the same moment.', c);
+  const rw = w.early.graded ? w.early.confirmed / w.early.graded : 0;
+  const rc = c.early.graded ? c.early.confirmed / c.early.graded : 0;
+  $('#verdict-line').textContent = w.early.graded
+    ? (rc > 0 ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones.` : `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`)
+    : 'The first 24-hour results will appear here a day after the first warnings.';
+  const b = st.solana.lastBatch;
+  const acct = `https://solscan.io/account/${esc(st.solana.wallet)}${st.solana.cluster === 'mainnet-beta' ? '' : '?cluster=' + esc(st.solana.cluster)}`;
+  $('#wallet').innerHTML = `<h3 style="margin:0 0 8px;font-family:var(--display)">The agent’s own Solana wallet</h3>
+    <p class="addr"><a href="${acct}" target="_blank" rel="noopener">${esc(st.solana.wallet)}</a></p>
+    <p>It does one thing: once an hour it writes the fingerprint of all new warnings and verdicts into a Solana transaction${st.solana.cluster === 'mainnet-beta' ? ' on mainnet' : ` on ${esc(st.solana.cluster)}`}.</p>
+    <p>${b ? `Latest seal: batch #${b.id} with ${b.count} records, ${ago(b.created_at)}. ${txLink(b.signature, b.cluster, 'Open it on Solscan')}` : 'The first seal is coming.'}</p>
+    <p class="fine">Watching ${st.pools.toLocaleString()} pools so far, ${st.snapshots.toLocaleString()} snapshots collected.</p>`;
+}
+
+loadCalls(true).catch((e) => { $('#calls').innerHTML = `<p class="bad">Couldn’t load warnings: ${esc(e.message)}. Refresh the page to try again.</p>`; });
+loadScore().catch((e) => { $('#scoreboard').innerHTML = `<p class="bad">Couldn’t load the score: ${esc(e.message)}. Refresh the page to try again.</p>`; });
+</script>
+</body>
+</html>

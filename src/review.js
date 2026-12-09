@@ -124,5 +124,12 @@ export function createReviewer({
     return rulesOnly(c, 'ai unavailable');
   }
 
-  return { review, stats };
+  // Called at the start of every collection run: the per-run limit and model choice start fresh.
+  function resetRun() {
+    used = 0;
+    disabled = false;
+    modelIdx = 0;
+  }
+
+  return { review, resetRun, stats };
 }

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warning — Proof of Call</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar" id="top"></header>
+
+<main>
+  <div class="wrap hero" id="head"><p class="muted">Loading…</p></div>
+
+  <section class="block"><div class="wrap">
+    <h2>What happened to the pool</h2>
+    <p class="intro" id="chart-intro">Money in the pool and the token price, from our own 15-minute CoinGecko snapshots. The dashed line is the moment of the warning.</p>
+    <svg class="chart" id="chart" viewBox="0 0 1000 280" preserveAspectRatio="none" role="img" aria-label="Liquidity and price chart"></svg>
+    <p class="legend"><b style="color:#8fc1ff">━ Money in the pool</b> &nbsp; <b style="color:#ffb070">━ Price</b> &nbsp; <b style="color:#ff8a98">┆ Warning</b> &nbsp; Both lines are scaled to fit, so compare their shapes, not their heights.</p>
+  </div></section>
+
+  <section class="block"><div class="wrap two">
+    <div class="panel" id="pair"></div>
+    <div class="panel" id="how-judged">
+      <h3 style="margin:0 0 8px;font-family:var(--display)">How the verdict is decided</h3>
+      <p>The warning <b>came true</b> if, within 7 days, any of these happened: the pool lost half of its money or more, the price fell 70% or more, or daily trading fell below 5% of what it was at the warning.</p>
+      <p class="fine">We check once after 24 hours and give the final verdict after 7 days. The random pool next to it is checked the same way.</p>
+    </div>
+  </div></section>
+
+  <section class="block"><div class="wrap">
+    <h2>Sealed on Solana</h2>
+    <p class="intro">Each record below was written into a Solana transaction. Press <b>Check the seal</b>: your browser recomputes the fingerprint and compares it with what is on Solana.</p>
+    <ul class="timeline" id="events"></ul>
+  </div></section>
+</main>
+
+<footer id="foot"></footer>
+
+<script type="module">
+import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn } from '/common.js';
+
+$('#top').innerHTML = header('');
+$('#foot').innerHTML = footer();
+const id = Number(new URLSearchParams(location.search).get('id'));
+
+function chart(series, at) {
+  const svg = $('#chart');
+  if (series.length < 2) { svg.innerHTML = '<text x="24" y="44" fill="#8fa0ba" font-size="20">Not enough snapshots yet. Check back in an hour.</text>'; return; }
+  const t0 = series[0].ts, t1 = series[series.length - 1].ts;
+  const x = (t) => 24 + ((t - t0) / Math.max(1, t1 - t0)) * 952;
+  const line = (key, color) => {
+    const vals = series.map((s) => s[key]).filter((v) => v != null);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const y = (v) => 256 - ((v - lo) / Math.max(1e-12, hi - lo)) * 232;
+    const pts = series.filter((s) => s[key] != null).map((s) => `${x(s.ts).toFixed(1)},${y(s[key]).toFixed(1)}`).join(' ');
+    return `<polyline fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" points="${pts}"/>`;
+  };
+  const xa = x(at);
+  svg.innerHTML = `${line('price_usd', '#ffb070')}${line('liquidity_usd', '#8fc1ff')}
+    <line x1="${xa}" x2="${xa}" y1="8" y2="272" stroke="#ff8a98" stroke-width="2" stroke-dasharray="7 6"/>`;
+}
+
+function stamp(s) {
+  if (s.state === 'confirmed') return '<span class="stamp came animate">CAME TRUE</span>';
+  if (s.state === 'invalidated') return '<span class="stamp nope animate">DIDN’T HAPPEN</span>';
+  return '<span class="stamp wait">WATCHING</span>';
+}
+
+function head(s) {
+  if (s.is_control) {
+    return `<div><h1>${esc(s.pool_name || 'Random pool')}</h1>
+      <p class="lede">This is a <b>random pool</b>, picked by chance at the moment of a warning so we can compare. No danger signs were involved.</p>
+      <p>${statePill(s)} <span class="muted">After 24 h: ${outcome(s.outcome_24h)}. After 7 days: ${outcome(s.outcome_7d)}.</span></p>
+      <p><a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p></div><div></div>`;
+  }
+  const facts = s.rules.map((r) => `<li>${esc(ruleFact(r))}</li>`).join('');
+  const later = s.state === 'detected' || s.state === 'monitoring' ? verdictIn(s.detected_at) : `came true by ${esc(s.confirmed_by || 'the final check')}`;
+  return `<div>
+      <h1>${esc(s.pool_name || 'Unnamed pool')}</h1>
+      <p class="lede">On ${when(s.detected_at)} we warned that this token may soon be hard to sell. Here is why, and what happened next.</p>
+      <div>${plainRules(s.rules)}</div>
+      <p class="muted">Money in the pool at the warning: <b>${usd(s.base_liquidity)}</b>. Daily trading: <b>${usd(s.base_volume24)}</b>.
+      <a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>
+    </div>
+    <article class="ticket">
+      ${stamp(s)}
+      <p class="kicker">Warning #${s.id}, ${ago(s.detected_at)}</p>
+      <h3>${esc(s.pool_name || 'Unnamed pool')}</h3>
+      <p class="claim">This token may soon be hard to sell.</p>
+      <ul>${facts}</ul>
+      ${s.reason ? `<p class="ai-note">${esc(s.reason)}</p>` : ''}
+      <div class="seal"><span class="seal-dot" aria-hidden="true"></span><div>${reviewerPill(s.reviewer)} <span style="color:#6a6253">${later}</span></div></div>
+    </article>`;
+}
+
+function pairHtml(s, pair) {
+  const title = s.is_control ? 'The warning it was compared with' : 'The random pool it was compared with';
+  if (!pair) return `<h3 style="margin:0 0 8px;font-family:var(--display)">${title}</h3><p class="muted">No pool was free to be the random comparison at that moment.</p>`;
+  return `<h3 style="margin:0 0 8px;font-family:var(--display)">${title}</h3>
+    <p><a href="/signal?id=${pair.id}" style="font:700 22px var(--display)">${esc(pair.pool_name || pair.pool)}</a></p>
+    <p>${statePill(pair)} <span class="muted">After 24 h: ${outcome(pair.outcome_24h)}. After 7 days: ${outcome(pair.outcome_7d)}.</span></p>
+    <p class="fine">${s.is_control ? 'That pool showed at least two danger signs.' : 'Picked by chance from the same watch list, at the same moment, and checked the same way.'}</p>`;
+}
+
+async function check(btn, eventId) {
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  try {
+    const p = await getJson(`/api/proof/${eventId}`);
+    if (!p.anchored) { btn.textContent = 'Not sealed yet'; return; }
+    const r = await verifyInBrowser(p);
+    const ok = r.leafOk && r.rootOk && r.memoOk;
+    btn.outerHTML = `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✓ The seal matches Solana' : '✗ The seal does not match'}</span>`;
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = 'Check failed, try again';
+  }
+}
+
+async function load() {
+  const d = await getJson(`/api/signals/${id}`);
+  const s = d.signal;
+  document.title = `${s.pool_name || 'Pool'} — Proof of Call`;
+  $('#head').innerHTML = head(s);
+  chart(d.series, s.detected_at);
+  if (s.is_control) $('#chart-intro').textContent = 'Money in the pool and the token price, from our own 15-minute CoinGecko snapshots. The dashed line is the moment this pool was picked.';
+  $('#pair').innerHTML = pairHtml(s, d.pair);
+  $('#events').innerHTML = d.events.map((e) => `<li>
+    <div><b>${e.kind === 'signal' ? (s.is_control ? 'Picked as a random pool' : 'Warning made') : 'Verdict updated'}</b><br><span class="muted">${when(e.created_at)}</span></div>
+    <div>${e.signature ? `Sealed in batch #${e.batch_id}, ${txLink(e.signature, e.cluster, 'see the transaction')}` : '<span class="muted">Will be sealed within the hour</span>'}</div>
+    <div>${e.signature ? `<button class="btn quiet" data-ev="${e.id}">Check the seal</button>` : ''}</div>
+  </li>`).join('');
+  document.querySelectorAll('[data-ev]').forEach((b) => { b.onclick = () => check(b, Number(b.dataset.ev)); });
+}
+
+load().catch((e) => { $('#head').innerHTML = `<p class="bad">Couldn’t load this warning: ${esc(e.message)}. Go back to <a href="/">all warnings</a>.</p>`; });
+</script>
+</body>
+</html>

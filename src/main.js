@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config.js';
 import { createClient } from './coingecko.js';
@@ -8,6 +9,7 @@ import { accuracy } from './grader.js';
 import { loadOrCreateWallet, createRpc } from './solana.js';
 import { anchorPending, isDue, proofFor } from './anchor.js';
 import { createReviewer } from './review.js';
+import { listSignals, signalDetail, batches, lastRunStartedAt } from './queries.js';
 
 const cfg = loadConfig();
 
@@ -66,11 +68,13 @@ async function cycle() {
   running = true;
   const now = Date.now();
   const callsBefore = client.stats.calls;
+  const aiBefore = reviewer?.stats.calls ?? 0;
+  reviewer?.resetRun();
   const runId = startRun(db, now);
   try {
     const r = await runCycle({ client, db, cfg, now, review: reviewer?.review });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
-    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} graded=${r.graded}`);
+    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}`);
   } catch (err) {
     finishRun(db, runId, {
       finishedAt: Date.now(), poolsTracked: null, snapshots: null,
@@ -83,36 +87,76 @@ async function cycle() {
 }
 
 function sendJson(res, code, body) {
-  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
 }
 
+// Static pages: only files that exist in public/ at start-up can be served.
+const PUBLIC_DIR = new URL('../public/', import.meta.url);
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
+const STATIC = new Map(readdirSync(PUBLIC_DIR).map((f) => [`/${f}`, f]));
+STATIC.set('/', 'index.html');
+STATIC.set('/signal', 'signal.html');
+
+function sendStatic(res, file) {
+  const ext = file.split('.').pop();
+  res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+  res.end(readFileSync(new URL(file, PUBLIC_DIR)));
+}
+
+// The pinger service calls /api/tick every 15 minutes. A run starts only if the last one began
+// at least min_tick_minutes ago, so extra calls from anyone else cannot burn the API quota.
+const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
+const tickDue = (now) => !running && now - lastRunStartedAt(db) >= TICK_MIN_MS;
+
 function route(req, res) {
   const url = new URL(req.url, 'http://local');
-  if (url.pathname === '/health') {
+  const p = url.pathname;
+  if (p === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain' });
     return res.end('ok');
   }
-  if (url.pathname === '/api/status') {
+  if (p === '/api/tick') {
+    const now = Date.now();
+    const started = tickDue(now);
+    if (started) cycle();
+    return sendJson(res, 202, { started, lastRunStartedAt: lastRunStartedAt(db) });
+  }
+  if (p === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), accuracy: accuracy(db), reviews: reviewStats(db), apiCalls: client.stats.calls,
+      ...status(db), accuracy: accuracy(db), reviews: reviewStats(db),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
+      rules: cfg.rules, grading: cfg.grading,
     });
   }
-  const proof = url.pathname.match(/^\/api\/proof\/(\d+)$/);
-  if (proof) {
-    const p = proofFor(db, Number(proof[1]));
-    return p ? sendJson(res, 200, p) : sendJson(res, 404, { error: 'not found' });
+  if (p === '/api/signals') {
+    const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
+    const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
+    return sendJson(res, 200, listSignals(db, { limit, offset }));
   }
-  res.writeHead(404);
-  res.end();
+  const one = p.match(/^\/api\/signals\/(\d+)$/);
+  if (one) {
+    const d = signalDetail(db, Number(one[1]));
+    return d ? sendJson(res, 200, d) : sendJson(res, 404, { error: 'not found' });
+  }
+  if (p === '/api/batches') return sendJson(res, 200, batches(db));
+  const proof = p.match(/^\/api\/proof\/(\d+)$/);
+  if (proof) {
+    const pr = proofFor(db, Number(proof[1]));
+    return pr ? sendJson(res, 200, pr) : sendJson(res, 404, { error: 'not found' });
+  }
+  if (req.method === 'GET' && STATIC.has(p)) return sendStatic(res, STATIC.get(p));
+  res.writeHead(404, { 'content-type': 'text/plain' });
+  res.end('not found');
 }
 
 if (process.argv.includes('--once')) {
   await cycle();
   console.log(JSON.stringify(status(db), null, 2));
 } else {
-  http.createServer(route).listen(cfg.port, () => console.log(`listening on ${cfg.port}`));
-  await cycle();
-  setInterval(cycle, cfg.schedule.snapshot_minutes * 60 * 1000);
+  http.createServer((req, res) => {
+    try { route(req, res); } catch (err) { console.error(`request failed: ${err.message}`); sendJson(res, 500, { error: 'internal' }); }
+  }).listen(cfg.port, () => console.log(`listening on ${cfg.port}`));
+  if (tickDue(Date.now())) cycle();
+  setInterval(() => { if (tickDue(Date.now())) cycle(); }, cfg.schedule.snapshot_minutes * 60 * 1000);
 }
