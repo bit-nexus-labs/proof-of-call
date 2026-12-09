@@ -63,7 +63,11 @@ export function createRpc(url, fetchImpl = fetch) {
       body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
     });
     const body = await res.json();
-    if (body.error) throw new Error(`${method}: ${body.error.message}`);
+    if (body.error) {
+      const d = body.error.data || {};
+      const detail = [d.err ? JSON.stringify(d.err) : '', ...(d.logs || []).slice(-3)].filter(Boolean).join(' | ');
+      throw new Error(`${method}: ${body.error.message}${detail ? ` (${detail})` : ''}`);
+    }
     return body.result;
   };
 }
