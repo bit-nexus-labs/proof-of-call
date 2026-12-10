@@ -6,11 +6,15 @@ import { leafHash, canonicalJson } from './merkle.js';
 
 const SIGNAL_FIELDS = [
   'id', 'pool', 'token', 'is_control', 'paired_with', 'detected_at', 'rules_json', 'reason', 'reviewer',
-  'base_liquidity', 'base_price', 'base_volume24',
+  'base_liquidity', 'base_price', 'base_volume24', 'rules_version',
 ];
 const GRADE_FIELDS = ['id', 'state', 'confirmed_at', 'confirmed_by', 'outcome_24h', 'outcome_7d'];
 
-const pick = (row, fields) => Object.fromEntries(fields.map((f) => [f, row[f] ?? null]));
+// Fields added later are left out when empty, so records keep the shape they were sealed with.
+const OPTIONAL = new Set(['rules_version']);
+const pick = (row, fields) => Object.fromEntries(
+  fields.map((f) => [f, row[f] ?? null]).filter(([f, v]) => v !== null || !OPTIONAL.has(f)),
+);
 
 function record(db, kind, signalId, body, now) {
   const payload = { v: 1, kind, ...body };

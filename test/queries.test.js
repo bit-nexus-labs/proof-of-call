@@ -45,3 +45,15 @@ test('pages get warnings with their control pool, chart series and a working pro
   assert.equal(signalDetail(db, 999), null);
   assert.equal(listSignals(db, { minLiquidity: 1e9 }).length, 0, 'warnings on pools below the floor are left out');
 });
+
+test('sealed records keep their old shape when a field added later is empty', async () => {
+  const { openDb: open, insertSignal } = await import('../src/db.js');
+  const { recordSignal } = await import('../src/events.js');
+  const db = open(':memory:');
+  const base = { pool: 'p', token: 't', detectedAt: 1, rules: [], reviewer: 'rules', baseLiquidity: 1, basePrice: 1, baseVolume24: 1 };
+  recordSignal(db, insertSignal(db, base), 1);
+  recordSignal(db, insertSignal(db, { ...base, rulesVersion: 'v2' }), 1);
+  const [a, b] = db.prepare('SELECT json FROM events ORDER BY id').all().map((r) => JSON.parse(r.json));
+  assert.equal('rules_version' in a, false);
+  assert.equal(b.rules_version, 'v2');
+});

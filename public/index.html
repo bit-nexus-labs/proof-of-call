@@ -32,19 +32,19 @@
     <h2>How it works</h2>
     <p class="intro">Four steps, every day, without a human in the loop.</p>
     <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Watch</h3><p>Every 15 minutes we check hundreds of small Solana pools with CoinGecko data: how much money is in each pool, the price, and how many people buy and sell.</p></div>
+      <div class="step"><div class="n">1</div><h3>Watch</h3><p>Every 15 minutes we check hundreds of small Solana pools with CoinGecko data: how much money is in each pool, the price, and how many people buy and sell. Big, well-known tokens are left out.</p></div>
       <div class="step"><div class="n">2</div><h3>Warn</h3><p>When at least two danger signs appear at once, an AI reviewer looks at the numbers and writes a short warning in plain words.</p></div>
       <div class="step"><div class="n">3</div><h3>Seal</h3><p>Every hour we write a fingerprint of all new warnings into a Solana transaction. After that, nobody, not even us, can change or delete a warning.</p></div>
-      <div class="step"><div class="n">4</div><h3>Score</h3><p>After 24 hours and after 7 days we check what really happened, and compare it with random pools picked at the same moment.</p></div>
+      <div class="step"><div class="n">4</div><h3>Score</h3><p>After 24 hours and after 7 days we check what really happened, and compare it with random pools of a similar size, picked at the same moment.</p></div>
     </div>
   </div></section>
 
   <section class="block" id="score"><div class="wrap">
     <h2>Are the warnings right?</h2>
-    <p class="intro">Bad things happen to small tokens all the time, so a warning only means something if it beats chance. That’s why every warning is paired with a random pool from the same list, checked the same way.</p>
+    <p class="intro">Bad things happen to small tokens all the time, so a warning only means something if it beats chance. That’s why every warning is paired with a random pool of a similar size, picked at the same moment and checked the same way.</p>
     <div class="score" id="scoreboard"><div class="side"><p>Loading the score…</p></div></div>
     <p class="verdict-line" id="verdict-line"></p>
-    <p class="fine">“Came true” means that within the time window the pool lost half of its money or more, the price fell 70% or more, or trading almost stopped. Each dot is one pool.</p>
+    <p class="fine">“Came true” means that within the time window the pool lost half of its money or more, or the price fell 70% or more. A token that people simply stop trading is marked “trading faded”, but that doesn’t count as coming true. Each dot is one pool.</p>
   </div></section>
 
   <section class="block" id="signs"><div class="wrap">
@@ -83,6 +83,8 @@
   <section class="block" id="faq"><div class="wrap">
     <h2>Questions</h2>
     <details><summary>What is a pool, and why does its money matter?</summary><p>Small tokens are traded in pools: a pot with the token on one side and SOL or USDC on the other. When you sell, you take money out of that pot. If the pot is draining, the same sale gets you less, and at some point there is almost nobody left to sell to.</p></details>
+    <details><summary>Which tokens do you watch?</summary><p>The long tail: small Solana tokens, valued at under $20 million, whose pool still holds between $10,000 and $1 million. Large, well-known tokens are left out. Their big holders are often exchanges or project treasuries, so the danger signs fire without meaning much.</p></details>
+    <details><summary>Did the rules ever change?</summary><p>Yes, twice, and we say so instead of hiding it. On 9 Dec 2026 we stopped warning on pools that were already empty. On 10 Dec 2026 we limited warnings to small tokens, started picking the random pool from pools of a similar size, and stopped counting a fade in trading as a warning coming true. Warnings made under the earlier rules are still sealed on Solana and can be seen <a href="/api/signals?all=1">in the full record</a>, but they are not in the score.</p></details>
     <details><summary>Is this financial advice?</summary><p>No. It’s a public experiment that tests whether simple danger signs predict trouble better than chance. The rules, the AI review and the verdicts are our own.</p></details>
     <details><summary>Why Solana?</summary><p>Writing a seal costs a fraction of a cent and takes seconds, so we can seal every hour. That makes it cheap to prove that a warning existed before the outcome.</p></details>
     <details><summary>Where does the data come from?</summary><p>All market data comes from the CoinGecko API: trending and new Solana pools, their liquidity, price, volume and trades, and token facts such as holder concentration and mint or freeze authority.</p></details>
@@ -92,7 +94,7 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, verdictIn } from '/common.js';
+import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, verdictIn, fadedNote } from '/common.js';
 
 let MIN = 0;
 
@@ -148,7 +150,7 @@ function call(s) {
       ${s.reason ? `<p class="why">${esc(s.reason)}</p>` : ''}
       <div style="margin-top:6px">${reviewerPill(s.reviewer)}</div>
     </div>
-    <div>${statePill(s)}<div class="vs" style="margin-top:6px">After 24 h: ${outcome(s.outcome_24h)}</div>
+    <div>${statePill(s)}${fadedNote(s)}<div class="vs" style="margin-top:6px">After 24 h: ${outcome(s.outcome_24h)}</div>
       <div class="vs">Random pool: ${s.control_id ? `<a href="/signal?id=${s.control_id}">${esc(s.control_name || 'control')}</a>, ${outcome(s.control_24h)}` : 'none'}</div></div>
     <div class="proof">${s.proof?.signature ? txLink(s.proof.signature, s.proof.cluster, 'Sealed ✓') : '<span class="muted">sealing soon</span>'}</div>
   </article>`;
@@ -171,14 +173,17 @@ $('#more').onclick = () => loadCalls(false);
 async function loadScore(st) {
   const w = st.accuracy.warnings, c = st.accuracy.control;
   $('#scoreboard').innerHTML = side('Pools we warned about', 'The pools where at least two danger signs fired.', w)
-    + side('Random pools, for comparison', 'Picked by chance from the same list, at the same moment.', c);
+    + side('Random pools, for comparison', 'Picked by chance among pools of a similar size, at the same moment.', c);
   const rw = w.early.graded ? w.early.confirmed / w.early.graded : 0;
   const rc = c.early.graded ? c.early.confirmed / c.early.graded : 0;
-  $('#verdict-line').textContent = w.early.graded
-    ? (rc > 0 ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones.` : `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`)
-    : 'The first 24-hour results will appear here a day after the first warnings.';
+  const both = `${pct(w.early.confirmed, w.early.graded)} of warned pools against ${pct(c.early.confirmed, c.early.graded)} of random ones`;
+  $('#verdict-line').textContent = !w.early.graded ? 'The first 24-hour results will appear here a day after the first warnings.'
+    : rw === 0 && rc === 0 ? `So far, none of the ${w.early.graded} warned pools and none of the random ones got into trouble within a day. It’s early.`
+    : rc === 0 ? `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`
+    : rw >= rc ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones (${both}).`
+    : `So far, warned pools got into trouble less often than random ones (${both}). It’s early, and we show it as it is.`;
   if (st.accuracy.excludedWarnings) {
-    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">We only warn about pools that still have at least $${MIN.toLocaleString('en-US')} in them: a warning about an empty pool comes too late to help anyone. Before 9 Dec 2026 the agent also warned on empty pools; those ${st.accuracy.excludedWarnings} warnings are left out of this page and of the score.</p>`);
+    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">This page and the score show only warnings made under the current rules, since 10 Dec 2026: small tokens whose pool still has at least $${MIN.toLocaleString('en-US')} in it, each compared with a random pool of a similar size. ${st.accuracy.excludedWarnings} earlier warnings, made on pools that were already empty or on large tokens, are left out. They stay sealed on Solana: <a href="/api/signals?all=1">see the full record</a>.</p>`);
   }
   const b = st.solana.lastBatch;
   const acct = `https://solscan.io/account/${esc(st.solana.wallet)}${st.solana.cluster === 'mainnet-beta' ? '' : '?cluster=' + esc(st.solana.cluster)}`;

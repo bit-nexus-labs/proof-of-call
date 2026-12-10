@@ -124,7 +124,7 @@ function route(req, res) {
   }
   if (p === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0), reviews: reviewStats(db),
+      ...status(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.version ?? null), reviews: reviewStats(db),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });
@@ -132,15 +132,17 @@ function route(req, res) {
   if (p === '/api/signals') {
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
     const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
-    // Warnings made on pools that were already empty (before the 9 Dec 2026 fix) are left out of
-    // the pages; ?all=1 still returns them, since they are part of the sealed record.
-    const minLiquidity = url.searchParams.get('all') === '1' ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
-    return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity }));
+    // Only warnings made under the current rules are listed; ?all=1 also returns the earlier ones,
+    // since they are part of the sealed record.
+    const all = url.searchParams.get('all') === '1';
+    const minLiquidity = all ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
+    const rulesVersion = all ? null : (cfg.rules.version ?? null);
+    return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity, rulesVersion }));
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);
   if (one) {
     const d = signalDetail(db, Number(one[1]));
-    return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0 }) : sendJson(res, 404, { error: 'not found' });
+    return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0, rulesVersion: cfg.rules.version ?? null }) : sendJson(res, 404, { error: 'not found' });
   }
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
   const proof = p.match(/^\/api\/proof\/(\d+)$/);

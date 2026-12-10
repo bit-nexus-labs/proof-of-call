@@ -22,6 +22,8 @@
     "retries": 3
   },
   "rules": {
+    "version": "v2",
+    "_about_version": "v2 from 10 Dec 2026: small tokens only, a control pool of similar size, and a fade in trading no longer counts as a warning coming true. Warnings made under the first rules stay on the sealed record with the grading they were made with, but are not scored.",
     "lookback_hours": 6,
     "liquidity_drop": 0.3,
     "max_price_drop_while_draining": 0.3,
@@ -33,7 +35,10 @@
     "_about_min_liquidity": "A warning only makes sense while there is still money to exit into: pools below this at the moment of the check get no warning and cannot be a control.",
     "min_liquidity_at_warning_usd": 10000,
     "frozen_hours": 2,
-    "_about_frozen": "Pools whose liquidity, price and 24h volume have not changed at all for this many hours are skipped: the data has stopped updating."
+    "_about_frozen": "Pools whose liquidity, price and 24h volume have not changed at all for this many hours are skipped: the data has stopped updating.",
+    "max_fdv_usd": 20000000,
+    "max_liquidity_usd": 1000000,
+    "_about_long_tail": "Large, well-known tokens are not the long tail: pools valued above max_fdv_usd or holding more than max_liquidity_usd get no warning and cannot be a control."
   },
   "grading": {
     "_about": "A warning is confirmed if, within the window, any of these happens.",
@@ -42,7 +47,13 @@
     "liquidity_drop": 0.5,
     "price_drop": 0.7,
     "volume_floor_ratio": 0.05,
-    "control_per_signal": 1
+    "control_per_signal": 1,
+    "control_match_bands": [
+      2,
+      4
+    ],
+    "_about_control": "The control pool is drawn at random from pools whose liquidity and valuation are within this factor of the warned pool (first band that has any), else the closest one.",
+    "_about_volume": "Under v2 a fall in trading volume is shown as faded, not as came true."
   },
   "anchor": {
     "every_minutes": 60,

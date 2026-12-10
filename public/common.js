@@ -76,7 +76,16 @@ export function verdictIn(detectedAt) {
   return d ? `final verdict in ${d} d ${h} h` : `final verdict in ${h} h`;
 }
 
-export const counted = (s, min) => (s.base_liquidity ?? 0) >= min;
+// A warning is in the score when it was made under the current rules on a pool that still had money.
+export const counted = (s, min, version = null) => (s.base_liquidity ?? 0) >= min && (!version || s.rules_version === version);
+
+// People stopped trading the token. Shown, but not counted as a warning coming true.
+export const fadedNote = (s, long = false) => {
+  if (!s.faded_at || s.state === 'confirmed') return '';
+  return long
+    ? '<p class="muted">Trading faded: people almost stopped buying and selling this token. That alone doesn’t count as coming true.</p>'
+    : '<div class="vs">Trading faded</div>';
+};
 
 export function reviewerPill(reviewer) {
   if (String(reviewer).startsWith('ai:')) return `<span class="pill ai" title="${esc(reviewer)}">AI checked</span>`;

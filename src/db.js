@@ -105,6 +105,9 @@ export function openDb(dataDir) {
   db.exec(SCHEMA);
   // Added 9 Dec 2026: when a pool went empty or its data froze. Older databases get the column here.
   try { db.exec('ALTER TABLE pools ADD COLUMN dead_since INTEGER'); } catch { /* already there */ }
+  // Which rule set made a warning (NULL = the first rules), and when trading in the pool faded.
+  try { db.exec('ALTER TABLE signals ADD COLUMN rules_version TEXT'); } catch { /* already there */ }
+  try { db.exec('ALTER TABLE signals ADD COLUMN faded_at INTEGER'); } catch { /* already there */ }
   return db;
 }
 
@@ -196,10 +199,10 @@ export function hasOpenSignal(db, pool) {
 export function insertSignal(db, s) {
   return Number(db.prepare(`
     INSERT INTO signals (pool, token, is_control, paired_with, detected_at, rules_json, reason, reviewer,
-      base_liquidity, base_price, base_volume24, state)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected')
+      base_liquidity, base_price, base_volume24, state, rules_version)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected', ?)
   `).run(s.pool, s.token, s.isControl ? 1 : 0, s.pairedWith ?? null, s.detectedAt, JSON.stringify(s.rules),
-    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24).lastInsertRowid);
+    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24, s.rulesVersion ?? null).lastInsertRowid);
 }
 
 export function openSignals(db) {
@@ -208,9 +211,11 @@ export function openSignals(db) {
 
 export function updateSignal(db, id, f) {
   db.prepare(`
-    UPDATE signals SET state = ?, confirmed_at = ?, confirmed_by = ?, outcome_24h = ?, outcome_7d = ?, last_graded_at = ?
+    UPDATE signals SET state = ?, confirmed_at = ?, confirmed_by = ?, outcome_24h = ?, outcome_7d = ?, last_graded_at = ?,
+      faded_at = ?
     WHERE id = ?
-  `).run(f.state, f.confirmedAt ?? null, f.confirmedBy ?? null, f.outcome24h ?? null, f.outcome7d ?? null, f.gradedAt, id);
+  `).run(f.state, f.confirmedAt ?? null, f.confirmedBy ?? null, f.outcome24h ?? null, f.outcome7d ?? null, f.gradedAt,
+    f.fadedAt ?? null, id);
 }
 
 export function insertEvent(db, e) {

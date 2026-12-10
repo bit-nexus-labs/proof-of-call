@@ -1,4 +1,4 @@
-// Turns fresh snapshots into warnings, each paired with a random control pool.
+// Turns fresh snapshots into warnings, each paired with a random control pool of similar size.
 
 import { marketRules, tokenRules } from './rules.js';
 import {
@@ -23,9 +23,31 @@ function baseline(snap) {
   return { baseLiquidity: snap.liquidity_usd, basePrice: snap.price_usd, baseVolume24: snap.volume_h24 };
 }
 
-export function pickControl(candidates, random = Math.random) {
+// How far apart two pools are in size: the larger of the liquidity and valuation ratios, as a
+// log factor (0 = same size). Valuation is skipped when either pool does not report it.
+export function sizeDistance(a, b) {
+  const ratio = (x, y) => (x > 0 && y > 0 ? Math.abs(Math.log(x / y)) : null);
+  const liq = ratio(a.liquidity_usd, b.liquidity_usd);
+  const fdv = ratio(a.fdv_usd, b.fdv_usd);
+  return Math.max(liq ?? Infinity, fdv ?? 0);
+}
+
+// A control drawn from pools of similar size, so warned and random pools are compared fairly:
+// random among those within the first band (a size factor) that has any, else the closest one.
+export function pickControl(candidates, target, bands = [2, 4], random = Math.random) {
   if (!candidates.length) return null;
-  return candidates[Math.floor(random() * candidates.length)];
+  const scored = candidates.map((c) => ({ c, d: sizeDistance(c.latest, target) }));
+  for (const band of bands) {
+    const close = scored.filter((x) => x.d <= Math.log(band));
+    if (close.length) return close[Math.floor(random() * close.length)].c;
+  }
+  return scored.reduce((best, x) => (x.d < best.d ? x : best)).c;
+}
+
+// The long tail is small tokens. Large, well-known ones are not what this agent is for.
+export function isLarge(snap, rules) {
+  return (rules.max_fdv_usd > 0 && snap.fdv_usd > rules.max_fdv_usd)
+    || (rules.max_liquidity_usd > 0 && snap.liquidity_usd > rules.max_liquidity_usd);
 }
 
 // Numbers that have not moved at all for hours mean the data source has stopped updating
@@ -46,6 +68,7 @@ async function evaluatePool(ctx, pool) {
   // whose numbers no longer move). It can be neither a warning nor a control.
   if (!(latest.liquidity_usd >= (cfg.rules.min_liquidity_at_warning_usd ?? 0))) return { kind: 'empty', pool };
   if (isFrozen(db, pool, now, cfg.rules.frozen_hours ?? 0)) return { kind: 'frozen', pool };
+  if (isLarge(latest, cfg.rules)) return { kind: 'large', pool };
   const earlier = snapshotAtOrBefore(db, pool, now - cfg.rules.lookback_hours * HOUR_MS);
   const market = marketRules(latest, earlier, cfg.rules);
   if (!market.length) return { kind: 'quiet', latest };
@@ -76,15 +99,15 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
     if (!verdict.warn) { vetoed++; continue; }
     const id = insertSignal(db, {
       pool: c.pool, token: c.token, detectedAt: now, rules: c.rules,
-      reason: verdict.reason, reviewer: verdict.reviewer, ...baseline(c.latest),
+      reason: verdict.reason, reviewer: verdict.reviewer, rulesVersion: cfg.rules.version, ...baseline(c.latest),
     });
     created.push(id);
     recordSignal(db, id, now);
-    const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool)), random);
+    const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool)), c.latest, cfg.grading.control_match_bands, random);
     if (control) {
       const controlId = insertSignal(db, {
         pool: control.pool, token: poolRow(db, control.pool)?.base_token, isControl: true, pairedWith: id,
-        detectedAt: now, rules: [], reviewer: 'control', ...baseline(control.latest),
+        detectedAt: now, rules: [], reviewer: 'control', rulesVersion: cfg.rules.version, ...baseline(control.latest),
       });
       recordSignal(db, controlId, now);
     }

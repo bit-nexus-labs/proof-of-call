@@ -41,8 +41,9 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn, counted } from '/common.js';
+import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn, counted, fadedNote } from '/common.js';
 let MIN = 0;
+let VERSION = null;
 
 $('#top').innerHTML = header('');
 $('#foot').innerHTML = footer();
@@ -71,20 +72,28 @@ function stamp(s) {
   return '<span class="stamp wait">WATCHING</span>';
 }
 
+function notCounted(s) {
+  if (!((s.base_liquidity ?? 0) >= MIN)) return `Not in the score: when this warning was made the pool had almost no money left, so it came too late to help anyone. Since 9 Dec 2026 the agent doesn’t warn on pools with less than ${usd(MIN)} in them.`;
+  return 'Not in the score: this warning was made under the first rules, before 10 Dec 2026. Back then the agent also warned on large, well-known tokens, compared them with random pools of any size, and counted a fade in trading as coming true.';
+}
+
 function head(s) {
   if (s.is_control) {
     return `<div><h1>${esc(s.pool_name || 'Random pool')}</h1>
-      <p class="lede">This is a <b>random pool</b>, picked by chance at the moment of a warning so we can compare. No danger signs were involved.</p>
-      <p>${statePill(s)} <span class="muted">After 24 h: ${outcome(s.outcome_24h)}. After 7 days: ${outcome(s.outcome_7d)}.</span></p>
+      <p class="lede">This is a <b>random pool</b>, picked by chance${s.rules_version ? ' among pools of a similar size' : ''} at the moment of a warning, so we can compare. No danger signs were involved.</p>
+      <p>${statePill(s)} <span class="muted">After 24 h: ${outcome(s.outcome_24h)}. After 7 days: ${outcome(s.outcome_7d)}.</span></p>${fadedNote(s, true)}
       <p><a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p></div><div></div>`;
   }
   const facts = s.rules.map((r) => `<li>${esc(ruleFact(r))}</li>`).join('');
-  const later = s.state === 'detected' || s.state === 'monitoring' ? verdictIn(s.detected_at) : `came true by ${esc(s.confirmed_by || 'the final check')}`;
+  const by = { liquidity: 'money leaving the pool', price: 'the price falling', volume: 'trading stopping (first rules)' };
+  const later = s.state === 'confirmed' ? `came true: ${esc(by[s.confirmed_by] || s.confirmed_by || 'the final check')}`
+    : s.state === 'invalidated' ? 'didn’t happen within 7 days' : verdictIn(s.detected_at);
   return `<div>
       <h1>${esc(s.pool_name || 'Unnamed pool')}</h1>
       <p class="lede">On ${when(s.detected_at)} we warned that this token may soon be hard to sell. Here is why, and what happened next.</p>
       <div>${plainRules(s.rules)}</div>
-      ${counted(s, MIN) ? '' : `<p class="bad">Not in the score: when this warning was made the pool had almost no money left, so it came too late to help anyone. Since 9 Dec 2026 the agent doesn’t warn on pools with less than ${usd(MIN)} in them. This warning stays here because it is sealed on Solana.</p>`}
+      ${counted(s, MIN, VERSION) ? '' : `<p class="bad">${notCounted(s)} This warning stays here because it is sealed on Solana.</p>`}
+      ${fadedNote(s, true)}
       <p class="muted">Money in the pool at the warning: <b>${usd(s.base_liquidity)}</b>. Daily trading: <b>${usd(s.base_volume24)}</b>.
       <a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>
     </div>
@@ -105,7 +114,7 @@ function pairHtml(s, pair) {
   return `<h3 style="margin:0 0 8px;font-family:var(--display)">${title}</h3>
     <p><a href="/signal?id=${pair.id}" style="font:700 22px var(--display)">${esc(pair.pool_name || pair.pool)}</a></p>
     <p>${statePill(pair)} <span class="muted">After 24 h: ${outcome(pair.outcome_24h)}. After 7 days: ${outcome(pair.outcome_7d)}.</span></p>
-    <p class="fine">${s.is_control ? 'That pool showed at least two danger signs.' : 'Picked by chance from the same watch list, at the same moment, and checked the same way.'}</p>`;
+    <p class="fine">${s.is_control ? 'That pool showed at least two danger signs.' : (s.rules_version ? 'Picked by chance among pools of a similar size, at the same moment, and checked the same way.' : 'Picked by chance from the same watch list, at the same moment, and checked the same way.')}</p>`;
 }
 
 async function check(btn, eventId) {
@@ -126,6 +135,7 @@ async function check(btn, eventId) {
 async function load() {
   const d = await getJson(`/api/signals/${id}`);
   MIN = d.minLiquidity ?? 0;
+  VERSION = d.rulesVersion ?? null;
   const s = d.signal;
   document.title = `${s.pool_name || 'Pool'} — Proof of Call`;
   $('#head').innerHTML = head(s);

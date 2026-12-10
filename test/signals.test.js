@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openDb, upsertPool, insertSnapshot, saveTokenInfo } from '../src/db.js';
 import { marketRules, tokenRules } from '../src/rules.js';
-import { detect } from '../src/detector.js';
+import { detect, pickControl } from '../src/detector.js';
 import { gradeSignal, gradeAll, accuracy } from '../src/grader.js';
 
 const cfg = JSON.parse(readFileSync(new URL('../config.json', import.meta.url), 'utf8'));
@@ -12,7 +12,7 @@ const H = 60 * 60 * 1000;
 
 function snap(pool, ts, o = {}) {
   return {
-    pool, ts, liquidityUsd: o.liq ?? 100000, priceUsd: o.price ?? 1, fdvUsd: null,
+    pool, ts, liquidityUsd: o.liq ?? 100000, priceUsd: o.price ?? 1, fdvUsd: o.fdv ?? null,
     volumeH1: null, volumeH6: null, volumeH24: o.vol ?? 50000,
     buysH1: null, sellsH1: null, buysH6: o.buys ?? 50, sellsH6: o.sells ?? 50, buyersH6: null, sellersH6: null,
   };
@@ -139,4 +139,53 @@ test('pools that stay empty stop being tracked, and come back when they are disc
   assert.deepEqual(trackedPools(db, 0, 10, now - 3 * H).sort(), ['live']);
   upsertPool(db, { address: 'gone', name: 'gone', baseToken: 't', dex: 'x', createdAt: null }, 'trending', now);
   assert.deepEqual(trackedPools(db, 0, 10, now - 3 * H).sort(), ['gone', 'live']);
+});
+
+test('a large token gets no warning and cannot be a control (long tail only)', async () => {
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  for (const p of ['big', 'calm1']) {
+    upsertPool(db, { address: p, name: p, baseToken: `tok_${p}`, dex: 'x', createdAt: null }, 'trending', now - 7 * H);
+    insertSnapshot(db, snap(p, now - 6 * H));
+  }
+  insertSnapshot(db, snap('big', now, { liq: 60000, price: 0.95, buys: 20, sells: 60, fdv: 900e6 }));
+  insertSnapshot(db, snap('calm1', now, { fdv: 900e6 }));
+  saveTokenInfo(db, 'tok_big', {}, now);
+  const r = await detect({ client: null, db, cfg, now, pools: ['big', 'calm1'], random: () => 0 });
+  assert.equal(r.signals, 0);
+});
+
+test('the control is a pool of similar size, not just any pool', () => {
+  const target = { liquidity_usd: 50000, fdv_usd: 2e6 };
+  const pools = [
+    { pool: 'tiny', latest: { liquidity_usd: 11000, fdv_usd: 0.1e6 } },
+    { pool: 'near', latest: { liquidity_usd: 70000, fdv_usd: 3e6 } },
+    { pool: 'huge', latest: { liquidity_usd: 900000, fdv_usd: 19e6 } },
+  ];
+  assert.equal(pickControl(pools, target, [2, 4], () => 0).pool, 'near');
+  assert.equal(pickControl([pools[0], pools[2]], target, [2], () => 0).pool, 'huge', 'falls back to the closest one (x18 vs x20 on valuation)');
+});
+
+test('under v2 a fade in trading is recorded but is not a warning coming true', () => {
+  const g = cfg.grading;
+  const sig = { detected_at: 0, base_liquidity: 100000, base_price: 1, base_volume24: 50000, outcome_24h: null };
+  const later = [{ ts: 30 * H, liquidity_usd: 95000, price_usd: 1, volume_h24: 1000 }];
+  const v1 = gradeSignal(sig, later, g, 48 * H);
+  assert.equal(v1.state, 'confirmed', 'first-rules warnings keep the grading they were sealed with');
+  const v2 = gradeSignal({ ...sig, rules_version: 'v2' }, later, g, 48 * H);
+  assert.equal(v2.state, 'monitoring');
+  assert.equal(v2.fadedAt, 30 * H);
+});
+
+test('only warnings made under the current rules are scored', async () => {
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  seed(db, now);
+  await detect({ client: null, db, cfg, now, pools: ['bad', 'calm1', 'calm2'], random: () => 0 });
+  db.prepare(`UPDATE signals SET rules_version = NULL`).run();
+  const old = accuracy(db, 10000, 'v2');
+  assert.equal(old.warnings.total, 0);
+  assert.equal(old.excludedWarnings, 1);
+  db.prepare(`UPDATE signals SET rules_version = 'v2'`).run();
+  assert.equal(accuracy(db, 10000, 'v2').warnings.total, 1);
 });
