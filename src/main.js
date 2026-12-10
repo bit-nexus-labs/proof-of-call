@@ -63,6 +63,9 @@ async function maybeAnchor(now) {
   }
 }
 
+// Counts as `key=n` pairs for the cycle log.
+const fmt = (o) => Object.entries(o).sort().map(([k, v]) => `${k}=${v}`).join(' ');
+
 async function cycle() {
   if (running) return;
   running = true;
@@ -75,6 +78,7 @@ async function cycle() {
     const r = await runCycle({ client, db, cfg, now, review: reviewer?.review });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
     console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}`);
+    if (r.funnel) console.log(`funnel: ${fmt(r.funnel.kinds)} | signs fired: ${fmt(r.funnel.fired) || 'none'}`);
   } catch (err) {
     finishRun(db, runId, {
       finishedAt: Date.now(), poolsTracked: null, snapshots: null,

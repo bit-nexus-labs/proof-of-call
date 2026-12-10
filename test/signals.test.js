@@ -189,3 +189,13 @@ test('only warnings made under the current rules are scored', async () => {
   db.prepare(`UPDATE signals SET rules_version = 'v2'`).run();
   assert.equal(accuracy(db, 10000, 'v2').warnings.total, 1);
 });
+
+test('each cycle reports where pools dropped out and which signs fired', async () => {
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  seed(db, now);
+  const r = await detect({ client: null, db, cfg, now, pools: ['bad', 'calm1', 'calm2'], random: () => 0 });
+  assert.equal(r.funnel.kinds.candidate, 1);
+  assert.equal(r.funnel.kinds.quiet, 2);
+  assert.ok(Object.keys(r.funnel.fired).length >= 2);
+});

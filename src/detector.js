@@ -75,8 +75,20 @@ async function evaluatePool(ctx, pool) {
   if (hasOpenSignal(db, pool)) return { kind: 'open' };
   const token = poolRow(db, pool)?.base_token;
   const fired = token ? [...market, ...tokenRules(await tokenInfo(client, db, cfg, token, now), cfg.rules)] : market;
-  if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak' };
+  if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
   return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, rules: fired };
+}
+
+// Where the pools of one cycle dropped out, and which danger signs fired on the ones that got
+// that far, so a cycle with no warnings can be told apart from a cycle that saw nothing.
+export function funnel(results) {
+  const kinds = {};
+  const fired = {};
+  for (const r of results) {
+    kinds[r.kind] = (kinds[r.kind] ?? 0) + 1;
+    for (const rule of r.fired ?? r.rules?.map((f) => f.rule) ?? []) fired[rule] = (fired[rule] ?? 0) + 1;
+  }
+  return { kinds, fired };
 }
 
 export async function detect({ client, db, cfg, now, pools, review, random = Math.random }) {
@@ -112,5 +124,5 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
       recordSignal(db, controlId, now);
     }
   }
-  return { evaluated: results.length, signals: created.length, vetoed };
+  return { evaluated: results.length, signals: created.length, vetoed, funnel: funnel(results) };
 }
