@@ -199,3 +199,10 @@ test('each cycle reports where pools dropped out and which signs fired', async (
   assert.equal(r.funnel.kinds.quiet, 2);
   assert.ok(Object.keys(r.funnel.fired).length >= 2);
 });
+
+test('a top-10 share above 100% is treated as a data error, not a danger sign', async () => {
+  const { holdersConcentrated } = await import('../src/rules.js');
+  const r = cfg.rules;
+  assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '105.0' } } }, r), null);
+  assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '76.0' } } }, r).rule, 'R3');
+});

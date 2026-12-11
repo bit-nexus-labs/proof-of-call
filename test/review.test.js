@@ -116,3 +116,21 @@ test('a vetoed pool is not reviewed again for a while', async () => {
   assert.equal(asked, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 1);
 });
+
+test('a busy model is skipped for this review only and tried again next time', async () => {
+  const { impl, calls } = fakeFetch([
+    { status: 503, ok: false }, reply(200, { warn: true, reason: 'Liquidity is down 40.0% in 6h.' }),
+    reply(200, { warn: false, reason: 'Looks like normal trading.' }),
+  ]);
+  const r = createReviewer({ apiKey: KEY, models: ['m1', 'm2'], fetchImpl: impl, ...fast });
+  assert.equal((await r.review(candidate)).reviewer, 'ai:m2');
+  assert.equal((await r.review(candidate)).reviewer, 'ai:m1');
+  assert.match(calls[2].url, /m1:generateContent/);
+});
+
+test('when every model is busy the warning falls back to the rules but the AI stays on', async () => {
+  const { impl } = fakeFetch([{ status: 503, ok: false }, reply(200, { warn: false, reason: 'Looks like normal trading.' })]);
+  const r = createReviewer({ apiKey: KEY, models: ['m1'], fetchImpl: impl, ...fast });
+  assert.equal((await r.review(candidate)).reviewer, 'rules (ai busy)');
+  assert.equal((await r.review(candidate)).reviewer, 'ai:m1');
+});

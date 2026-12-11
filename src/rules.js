@@ -22,7 +22,8 @@ export function sellersDominate(latest, r) {
 
 export function holdersConcentrated(info, r) {
   const top10 = Number(info?.holders?.distribution_percentage?.top_10);
-  if (!Number.isFinite(top10) || top10 < r.top10_pct) return null;
+  // A share above 100% is a data error, not a sign: such a token is not judged on this rule.
+  if (!Number.isFinite(top10) || top10 > 100 || top10 < r.top10_pct) return null;
   return { rule: 'R3', label: 'Top 10 holders own most of the supply', top10Pct: top10 };
 }
 

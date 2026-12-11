@@ -107,12 +107,16 @@ export function createReviewer({
     if (used >= maxPerRun) return rulesOnly(c, 'ai limit this run');
     used++;
     const facts = candidateFacts(c);
-    while (modelIdx < models.length) {
-      const model = models[modelIdx];
+    // A missing model or a spent quota moves on for good; a model that is busy right now (5xx)
+    // is skipped for this review only, and tried again next time.
+    let i = modelIdx;
+    while (i < models.length) {
+      const model = models[i];
       try {
         const res = await ask(model, facts);
-        if (res.status === 404) { log(`ai model ${model} not available, trying next`); modelIdx++; continue; }
-        if (res.status === 429) { stats.errors++; log(`ai quota reached for ${model}, trying next`); modelIdx++; continue; }
+        if (res.status === 404) { log(`ai model ${model} not available, trying next`); modelIdx = ++i; continue; }
+        if (res.status === 429) { stats.errors++; log(`ai quota reached for ${model}, trying next`); modelIdx = ++i; continue; }
+        if (res.status >= 500) { stats.errors++; log(`ai model ${model} busy (HTTP ${res.status}), trying next`); i++; continue; }
         if (!res.ok) { stats.errors++; log(`ai review HTTP ${res.status}`); return rulesOnly(c, 'ai error'); }
         const v = parseVerdict(await res.json());
         const reason = isGrounded(v.reason, facts) ? v.reason.trim() : fallbackReason(c);
@@ -123,6 +127,7 @@ export function createReviewer({
         return rulesOnly(c, 'ai error');
       }
     }
+    if (modelIdx < models.length) return rulesOnly(c, 'ai busy');
     disabled = true;
     return rulesOnly(c, 'ai unavailable');
   }
