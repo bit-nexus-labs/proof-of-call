@@ -138,7 +138,7 @@ export function header(active) {
 
 export function footer() {
   return `<div class="wrap foot-in">
-    <p>Market data from the <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. The warning rules, the AI review and the verdicts are this project’s own, not CoinGecko’s.</p>
+    <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by Coingecko API</a>. The warning rules, the AI review and the verdicts are this project’s own, not CoinGecko’s.</p>
     <p>This is an experiment, not financial advice. The code is open: <a href="https://github.com/bit-nexus-labs/proof-of-call" target="_blank" rel="noopener">GitHub</a>.</p>
   </div>`;
 }
