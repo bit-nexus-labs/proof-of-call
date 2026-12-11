@@ -1,3 +1,4 @@
+import { replay } from './replay.js';
 import http from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -110,6 +111,8 @@ function sendStatic(res, file) {
 
 // The pinger service calls /api/tick every 15 minutes. A run starts only if the last one began
 // at least min_tick_minutes ago, so extra calls from anyone else cannot burn the API quota.
+let replayCache = null;
+
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
 const tickDue = (now) => !running && now - lastRunStartedAt(db) >= TICK_MIN_MS;
 
@@ -149,6 +152,12 @@ function route(req, res) {
     return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0, rulesVersion: cfg.rules.version ?? null }) : sendJson(res, 404, { error: 'not found' });
   }
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
+  // Unsealed replay of the rules over stored snapshots, for checking the rules only; not linked
+  // from the pages. Heavy, so the result is kept for an hour.
+  if (p === '/api/replay') {
+    if (!replayCache || Date.now() - replayCache.at > 3600e3) replayCache = { at: Date.now(), body: replay(db, cfg) };
+    return sendJson(res, 200, replayCache.body);
+  }
   const proof = p.match(/^\/api\/proof\/(\d+)$/);
   if (proof) {
     const pr = proofFor(db, Number(proof[1]));
