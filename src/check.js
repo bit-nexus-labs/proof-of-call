@@ -1,0 +1,105 @@
+// "Check a token": the danger signs for one token, right now, on live Coingecko data.
+//
+// This is a live look, not a warning: nothing here is sealed or scored. It also lists any
+// warnings the agent has already sealed for the token.
+
+import { parseSnapshot } from './pools.js';
+import { liquidityDraining, sellersDominate, holdersConcentrated, authorityOpen } from './rules.js';
+import { snapshotAtOrBefore } from './db.js';
+import { isLarge, tokenInfo } from './detector.js';
+
+const HOUR = 3600e3;
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export const isTokenAddress = (s) => typeof s === 'string' && ADDRESS.test(s);
+
+// Snapshot fields as the rules read them (the database's column names).
+function asRow(s) {
+  return {
+    ts: s.ts, liquidity_usd: s.liquidityUsd, price_usd: s.priceUsd, fdv_usd: s.fdvUsd,
+    volume_h24: s.volumeH24, buys_h6: s.buysH6, sells_h6: s.sellsH6,
+  };
+}
+
+function sealedWarnings(db, token) {
+  return db.prepare(`
+    SELECT s.id, s.detected_at, s.state, s.outcome_24h, s.outcome_7d, s.rules_version, p.name AS pool_name
+    FROM signals s LEFT JOIN pools p ON p.address = s.pool
+    WHERE s.token = ? AND s.is_control = 0 AND s.declined IS NULL
+    ORDER BY s.detected_at DESC LIMIT 10
+  `).all(token);
+}
+
+export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
+  const r = cfg.rules;
+  let body;
+  try {
+    body = await client.get(`/onchain/networks/${cfg.network}/tokens/${token}/pools?page=1`);
+  } catch (err) {
+    if (/HTTP 404/.test(err.message)) return { token, found: false, warnings: sealedWarnings(db, token), checkedAt: now };
+    throw err;
+  }
+  const items = (body?.data ?? []).filter((x) => x?.attributes?.address);
+  if (!items.length) return { token, found: false, warnings: sealedWarnings(db, token), checkedAt: now };
+  // The deepest pool is where a seller would actually go.
+  items.sort((a, b) => Number(b.attributes.reserve_in_usd ?? 0) - Number(a.attributes.reserve_in_usd ?? 0));
+  const top = items[0];
+  const latest = asRow(parseSnapshot(top, now));
+  const poolAddress = top.attributes.address;
+
+  // The 6-hour comparison needs history, which only exists if the agent has been watching this pool.
+  const earlier = snapshotAtOrBefore(db, poolAddress, now - r.lookback_hours * HOUR);
+  const historyOk = earlier && earlier.ts >= now - (r.lookback_hours + 2) * HOUR;
+  const info = await tokenInfo(client, db, cfg, token, now);
+
+  const r1 = historyOk ? liquidityDraining(latest, earlier, r) : null;
+  const r2 = sellersDominate(latest, r);
+  const r3 = holdersConcentrated(info, r);
+  const r4 = authorityOpen(info);
+  const top10 = Number(info?.holders?.distribution_percentage?.top_10);
+  const signs = [
+    { rule: 'R1', state: historyOk ? (r1 ? 'yes' : 'no') : 'unknown', detail: r1 ?? (historyOk
+      ? { liquidityChange: (latest.liquidity_usd - earlier.liquidity_usd) / earlier.liquidity_usd, priceChange: (latest.price_usd - earlier.price_usd) / earlier.price_usd }
+      : null) },
+    { rule: 'R2', state: r2 ? 'yes' : 'no', detail: { buysH6: latest.buys_h6, sellsH6: latest.sells_h6 } },
+    { rule: 'R3', state: Number.isFinite(top10) && top10 <= 100 ? (r3 ? 'yes' : 'no') : 'unknown', detail: Number.isFinite(top10) && top10 <= 100 ? { top10Pct: top10 } : null },
+    { rule: 'R4', state: info && Object.keys(info).length ? (r4 ? 'yes' : 'no') : 'unknown', detail: r4 ?? { mint: false, freeze: false } },
+  ];
+  return {
+    token,
+    found: true,
+    name: info?.name ?? null,
+    symbol: info?.symbol ?? null,
+    pool: { address: poolAddress, name: top.attributes.name ?? null, liquidityUsd: latest.liquidity_usd, fdvUsd: latest.fdv_usd },
+    large: isLarge(latest, r),
+    tooSmall: !(latest.liquidity_usd >= (r.min_liquidity_at_warning_usd ?? 0)),
+    signs,
+    fired: signs.filter((s) => s.state === 'yes').length,
+    warnings: sealedWarnings(db, token),
+    checkedAt: now,
+  };
+}
+
+// Keeps "Check a token" from spending the agent's API quota: one answer per token per few
+// minutes, a few checks per visitor per minute, and a cap for everyone together.
+export function createCheckGuard({ perIpPerMinute = 5, totalPer10Min = 40, cacheMinutes = 5 } = {}) {
+  const cache = new Map();
+  const byIp = new Map();
+  const all = [];
+  return {
+    cached(token, now) {
+      const hit = cache.get(token);
+      return hit && now - hit.at < cacheMinutes * 60e3 ? hit.body : null;
+    },
+    store(token, body, now) { cache.set(token, { at: now, body }); },
+    allow(ip, now) {
+      const mine = (byIp.get(ip) ?? []).filter((t) => now - t < 60e3);
+      while (all.length && now - all[0] > 600e3) all.shift();
+      if (mine.length >= perIpPerMinute || all.length >= totalPer10Min) return false;
+      mine.push(now);
+      byIp.set(ip, mine);
+      all.push(now);
+      return true;
+    },
+  };
+}

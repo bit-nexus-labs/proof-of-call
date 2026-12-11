@@ -68,6 +68,21 @@
     </div>
   </div></section>
 
+  <section class="block" id="token"><div class="wrap">
+    <h2>Check a token</h2>
+    <p class="intro">Paste a Solana token address to see the four danger signs for it right now, on live CoinGecko data, and any warnings we have already sealed for it.</p>
+    <form id="check-form" class="check-form" novalidate>
+      <label for="check-input">Token address</label>
+      <div class="check-row">
+        <input id="check-input" name="token" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. a mint address from Phantom or Solscan" aria-describedby="check-error">
+        <button class="btn go" type="submit" id="check-btn">Check token</button>
+      </div>
+      <p class="check-error" id="check-error" role="alert"></p>
+    </form>
+    <div id="check-result" aria-live="polite"></div>
+    <p class="fine">A live check is a snapshot, not a warning: it isn’t sealed and isn’t in the score. Not financial advice.</p>
+  </div></section>
+
   <section class="block" id="warnings"><div class="wrap">
     <h2>All warnings</h2>
     <p class="intro">Newest first. Open any warning to see the chart, the full reasons and its seal on Solana.</p>
@@ -104,13 +119,71 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, showLive, verdictIn, fadedNote } from '/common.js';
+import { $, getJson, esc, ago, when, pct, usd, RULE_TEXT, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, showLive, verdictIn, fadedNote } from '/common.js';
 
 let MIN = 0;
 
 $('#top').innerHTML = header('/');
 $('#foot').innerHTML = footer();
 showLive();
+
+// Check a token
+const SIGN_NO = {
+  R1: (d) => (d ? `The pool’s money ${d.liquidityChange < 0 ? `fell ${Math.abs(d.liquidityChange * 100).toFixed(0)}%` : `rose ${(d.liquidityChange * 100).toFixed(0)}%`} in 6 hours, which is not a draining pattern.` : ''),
+  R2: (d) => `${d.sellsH6 ?? 0} sells and ${d.buysH6 ?? 0} buys in the last 6 hours.`,
+  R3: (d) => `The top 10 wallets hold ${Math.round(d.top10Pct)}% of all tokens.`,
+  R4: () => 'Nobody can print new tokens or freeze wallets.',
+};
+const SIGN_UNKNOWN = {
+  R1: 'We haven’t watched this pool for 6 hours yet, so we can’t tell if money is leaving.',
+  R3: 'CoinGecko has no holder data for this token.',
+  R4: 'CoinGecko has no token details for this one.',
+};
+function renderCheck(r) {
+  if (!r.found) return `<div class="check-card"><p>No pools found for this token on Solana. Check the address.</p>${sealedList(r.warnings)}</div>`;
+  const title = esc(r.name || r.symbol || r.pool.name || 'This token');
+  const signs = r.signs.map((s) => {
+    const t = RULE_TEXT[s.rule];
+    const fact = s.state === 'yes' ? ruleFact({ rule: s.rule, ...s.detail }) : s.state === 'no' ? SIGN_NO[s.rule](s.detail) : SIGN_UNKNOWN[s.rule];
+    const mark = s.state === 'yes' ? '<span class="pill st-alarm">Yes</span>' : s.state === 'no' ? '<span class="pill st-invalidated">No</span>' : '<span class="pill st-watching">Unknown</span>';
+    return `<li><span class="sign-name">${t.icon} ${esc(t.title)}</span>${mark}<span class="sign-fact">${esc(fact)}</span></li>`;
+  }).join('');
+  const notes = [
+    r.large && 'This is a large, well-known token. Our signs are made for small ones, so read them with care.',
+    r.tooSmall && 'The pool holds less than $10,000: selling any real amount here is already hard.',
+  ].filter(Boolean).map((n) => `<p class="check-note">${esc(n)}</p>`).join('');
+  const head = r.fired >= 2 ? `${r.fired} of 4 danger signs right now. This is when our agent would ask its AI reviewer.` : r.fired === 1 ? '1 of 4 danger signs right now.' : 'No danger signs right now.';
+  return `<div class="check-card">
+    <h3>${title}</h3>
+    <p class="muted">Deepest pool: ${esc(r.pool.name ?? '')}, ${usd(r.pool.liquidityUsd)} in it${r.pool.fdvUsd ? `, valued at ${usd(r.pool.fdvUsd)}` : ''}. <a href="https://www.geckoterminal.com/solana/pools/${esc(r.pool.address)}" target="_blank" rel="noopener">Open on GeckoTerminal</a></p>
+    <p class="check-head">${esc(head)}</p>
+    <ul class="signs">${signs}</ul>${notes}${sealedList(r.warnings)}
+    <p class="fine">Checked ${esc(when(r.checkedAt))}. Data by Coingecko API.</p>
+  </div>`;
+}
+function sealedList(list) {
+  if (!list || !list.length) return '<p class="muted">We have no sealed warnings for this token.</p>';
+  return `<p><b>Sealed warnings for this token:</b></p><ul class="sealed">${list.map((w) => `<li><a href="/signal?id=${w.id}">${esc(w.pool_name ?? 'pool')}, ${esc(when(w.detected_at))}</a>: after 24 h ${esc(outcome(w.outcome_24h))}, after 7 days ${esc(outcome(w.outcome_7d))}</li>`).join('')}</ul>`;
+}
+$('#check-input').addEventListener('input', () => { $('#check-error').textContent = ''; });
+$('#check-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const token = $('#check-input').value.trim();
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(token)) { $('#check-error').textContent = 'Enter a Solana token address: 32 to 44 letters and digits.'; return; }
+  const btn = $('#check-btn');
+  btn.disabled = true; btn.textContent = 'Checking…';
+  $('#check-result').innerHTML = '';
+  try {
+    const res = await fetch(`/api/check?token=${encodeURIComponent(token)}`);
+    const body = await res.json();
+    if (!res.ok) $('#check-error').textContent = body.error || 'The check failed. Try again in a minute.';
+    else $('#check-result').innerHTML = renderCheck(body);
+  } catch {
+    $('#check-error').textContent = 'The check failed. Try again in a minute.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Check token';
+  }
+});
 
 function stamp(s) {
   if (s.state === 'confirmed') return '<span class="stamp came animate">CAME TRUE</span>';

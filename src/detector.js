@@ -10,7 +10,7 @@ import { recordSignal } from './events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
-async function tokenInfo(client, db, cfg, token, now) {
+export async function tokenInfo(client, db, cfg, token, now) {
   const fresh = cachedTokenInfo(db, token, now - cfg.rules.token_info_cache_hours * HOUR_MS);
   if (fresh) return fresh;
   const body = await client.get(`/onchain/networks/${cfg.network}/tokens/${token}/info`);

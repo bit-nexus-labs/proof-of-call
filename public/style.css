@@ -73,6 +73,25 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
   @keyframes thump { from { transform: rotate(18deg) scale(2.2); opacity: 0; } to { transform: rotate(9deg) scale(1); opacity: 0.9; } }
 }
 
+/* check a token */
+.check-form label { display: block; font-weight: 700; margin-bottom: 8px; }
+.check-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.check-row input { flex: 1 1 360px; min-width: 0; font: 15px var(--mono, monospace); padding: 13px 14px; border-radius: 12px; border: 1px solid var(--ink-3); background: var(--ink-2); color: var(--text); }
+.check-row input:focus-visible, .check-row .btn:focus-visible { outline: 3px solid var(--alarm); outline-offset: 2px; }
+.check-row .btn:disabled { opacity: 0.7; cursor: wait; }
+.check-error { color: #ff9a8a; min-height: 1.4em; margin: 8px 0 0; }
+.check-card { margin-top: 16px; padding: 22px 24px; border-radius: 16px; background: var(--ink-2); }
+.check-card h3 { margin: 0 0 4px; font: 700 24px var(--display); }
+.check-head { font-weight: 700; margin: 14px 0 8px; }
+.signs { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.signs li { display: grid; grid-template-columns: minmax(0, 15em) auto 1fr; gap: 8px 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--ink-3); }
+.sign-name { font-weight: 700; }
+.sign-fact { color: var(--calm); }
+.check-note { margin: 12px 0 0; color: var(--alarm); }
+.sealed { margin: 6px 0 0; padding-left: 20px; }
+.pill.st-alarm { background: var(--alarm); color: #1a0d00; }
+@media (max-width: 700px) { .signs li { grid-template-columns: 1fr auto; } .sign-fact { grid-column: 1 / -1; } }
+
 /* the AI's own score */
 .ai-line { margin: 12px 0 0; padding: 14px 18px; border-radius: 12px; background: var(--ink-2); color: var(--text); max-width: 75ch; }
 

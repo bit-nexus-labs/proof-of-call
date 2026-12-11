@@ -133,7 +133,7 @@ export function header(active) {
   return `<div class="wrap bar-in">
     <a class="brand" href="/"><span class="seal-dot" aria-hidden="true"></span>Proof of Call</a>
     <span class="live" id="live" aria-live="polite"></span>
-    <nav>${link('/#how', 'How it works')}${link('/#score', 'Are we right?')}${link('/#warnings', 'All warnings')}${link('/#check', 'Check us')}</nav>
+    <nav>${link('/#how', 'How it works')}${link('/#score', 'Are we right?')}${link('/#token', 'Check a token')}${link('/#warnings', 'All warnings')}${link('/#check', 'Check us')}</nav>
   </div>`;
 }
 

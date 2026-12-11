@@ -1,3 +1,4 @@
+import { checkToken, createCheckGuard, isTokenAddress } from './check.js';
 import { replay } from './replay.js';
 import http from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -116,6 +117,25 @@ let replayCache = null;
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
 const tickDue = (now) => !running && now - lastRunStartedAt(db) >= TICK_MIN_MS;
 
+// "Check a token": a live look at one token's danger signs. Not sealed, not scored.
+const checkGuard = createCheckGuard();
+async function checkRoute(req, res, token) {
+  try {
+    if (!isTokenAddress(token)) return sendJson(res, 400, { error: 'Paste a Solana token address (32 to 44 letters and digits).' });
+    const now = Date.now();
+    const hit = checkGuard.cached(token, now);
+    if (hit) return sendJson(res, 200, hit);
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+    if (!checkGuard.allow(ip, now)) return sendJson(res, 429, { error: 'Too many checks right now. Try again in a minute.' });
+    const body = await checkToken({ client, db, cfg, token, now });
+    checkGuard.store(token, body, now);
+    return sendJson(res, 200, body);
+  } catch (err) {
+    console.error(`check failed: ${String(err.message).slice(0, 200)}`);
+    return sendJson(res, 502, { error: 'Could not reach the market data just now. Try again in a minute.' });
+  }
+}
+
 function route(req, res) {
   const url = new URL(req.url, 'http://local');
   const p = url.pathname;
@@ -129,6 +149,7 @@ function route(req, res) {
     if (started) cycle();
     return sendJson(res, 202, { started, lastRunStartedAt: lastRunStartedAt(db) });
   }
+  if (p === '/api/check') return void checkRoute(req, res, url.searchParams.get('token')?.trim());
   if (p === '/api/status') {
     return sendJson(res, 200, {
       ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.version ?? null), reviews: reviewStats(db),
