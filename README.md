@@ -1,70 +1,104 @@
 # Proof of Call
 
-An agent that warns when exit liquidity is getting worse for long-tail Solana tokens, writes every warning to Solana before the outcome is known, then grades itself with Coingecko API data and publishes its accuracy next to a random control group.
+**A smoke alarm for small Solana tokens that has to show its own score.**
 
-Built for the Long Tail hackathon (Coingecko API × Superteam), December 2026. Work in progress.
+An AI agent watches hundreds of small Solana pools on live CoinGecko API data and warns when a token may soon be hard to sell. Every warning is sealed on Solana before anyone knows how it turns out. After 24 hours and 7 days the agent grades itself, next to random pools of a similar size picked at the same moment, and publishes the result, good or bad.
 
-## Status
+- **Live site:** https://proof-of-call-production.up.railway.app
+- **Track:** AI Agents, Long Tail hackathon (CoinGecko API × Superteam), December 2026
+- **Network:** Solana mainnet (hourly Memo transactions)
 
-- [x] Collector: tracks trending and new Solana pools (liquidity ≥ $10k) and snapshots them every 15 minutes
-- [x] Warning rules (R1–R4) and signal states: detected → monitoring → confirmed / invalidated
-- [x] Hourly Merkle root of warnings and grades in a Solana Memo transaction (devnet first, then mainnet)
-- [x] Self-grading at 24h and 7 days against a random control pool picked at the same moment
-- [ ] AI review of each candidate
-- [ ] Web pages and "check my wallet" with Phantom
+![Rosomaxa the tracker and Skink the rogue](public/heroes.jpg)
 
-## Run it
+## The problem
 
-Requires Node.js 22.13 or newer. No other dependencies yet.
+On the long tail of small tokens, a token can look alive while the money behind it is already leaving. The price still holds, so nothing looks wrong, until there is nobody left to sell to.
 
-```bash
-cp env.example .env        # put your Coingecko API key in .env
-node --env-file=.env --no-warnings=ExperimentalWarning src/main.js --once   # one cycle, then print status
-npm start                  # with COINGECKO_API_KEY set in the environment: runs every 15 minutes
-npm test                   # tests use a recorded Coingecko response, no key or network needed
-```
+Warnings about such tokens are everywhere. What is missing is any way to tell whether a warning service is right more often than chance, because a warning can be edited, deleted or quietly forgotten after the fact. A track record you can't check is not a track record.
 
-`GET /health` and `GET /api/status` show that the collector is alive.
+## Who it is for
 
-## Warning rules (this project's own)
+People who hold small Solana tokens for more than a few hours: for a day, a week, because they like the project, and who don't watch the chart all night. It is not for snipers who trade in minutes: the agent looks at 6-hour changes and checks every 15 minutes.
 
-| Rule | Fires when |
+## What it does
+
+1. **Watch.** Every 15 minutes the agent snapshots trending and new Solana pools from the CoinGecko API: liquidity, price, valuation, volume, buys and sells. Large, well-known tokens are left out.
+2. **Warn.** When at least two danger signs fire at once, an AI reviewer gets the numbers and the 6-hour trend, and either writes a short warning in plain words or turns the case down.
+3. **Seal.** Every hour, a Merkle root of all new warnings, the AI's turn-downs, the random control picks and every verdict goes into a Solana Memo transaction. After that, nobody, including us, can change or delete a warning.
+4. **Score.** After 24 hours and 7 days the agent checks what really happened, for the warned pool and for its random control pool, and for the cases the AI turned down.
+5. **Check a token.** Anyone can paste a token address and see the four danger signs for it right now, plus any warnings already sealed for it.
+
+### The danger signs (this project's own rules, not CoinGecko fields)
+
+| Sign | Fires when |
 |---|---|
-| R1 Liquidity draining | liquidity fell 30%+ in 6 hours while price fell less than 30% |
-| R2 Sellers dominate | at least 30 trades in 6 hours and sells are 2x buys or more |
-| R3 Concentration | top 10 holders own 50%+ of supply |
-| R4 Open authority | mint or freeze authority still active |
+| Money is leaving the pool (R1) | liquidity fell 30% or more in 6 hours while the price fell less than 30% |
+| More sellers than buyers (R2) | at least 30 trades in 6 hours and sells are 2× buys or more |
+| A few wallets own most of it (R3) | the top 10 holders own 50% or more of the supply |
+| The creator still has the keys (R4) | mint or freeze authority is still active |
 
-A warning needs at least two rules. It counts as confirmed if, within 7 days, liquidity falls 50%+, price falls 70%+, or 24h volume drops below 5% of its level at the warning. Every warning gets a random control pool from the same watch list at the same moment, graded the same way, so the accuracy can be compared with what happens anyway. All thresholds live in `config.json`.
+A candidate needs two signs, a pool with at least $10,000 in it, a valuation under $20M and less than $1M in the pool. A warning **came true** if, within the window, the pool lost half of its money or more, or the price fell 70% or more. A token that people simply stop trading is marked "trading faded" and does not count. All thresholds live in [`config.json`](config.json).
 
-## How Coingecko API is used
+### Why the AI is there, and why it is scored too
 
-| What | Endpoint |
-|---|---|
-| Find pools to watch | `/onchain/networks/solana/trending_pools`, `/onchain/networks/solana/new_pools` |
-| Snapshot liquidity, price, volume, buys and sells | `/onchain/networks/solana/pools/multi/{addresses}` |
-| Holder concentration, mint and freeze authority (only for pools a market rule flagged) | `/onchain/networks/solana/tokens/{address}/info` |
+The rules are simple and fire often. The AI reviewer (Gemini) gets only numbers taken from API calls and must decide whether a trader should be warned. Every number in its explanation is checked against those facts; an explanation with a made-up number is replaced by a plain one built from the facts. When the reviewer says no, that "no" is sealed and graded like a warning, so its judgement gets a public score of its own. If the model is unavailable or busy, the agent falls back to the next model, then to rules only, and marks it on the warning.
 
-Coingecko's API has no liquidity history, so the collector builds it from its own snapshots.
+## Results so far, honestly
 
-The API key stays on the server and is sent only as a request header. It is never logged.
+The live score is on the site and updates every 15 minutes. At submission the sample is small: the current rules have run since 10 December, and a pair needs a day for its first verdict and a week for the final one. The agent keeps running after the deadline, so the numbers will be larger by the time anyone reads this.
 
-## How Solana is used
+What we changed, and did not hide:
 
-**Proof that a warning existed before the outcome.** Every new warning, control pick and grade change becomes an event: a canonical JSON record (keys sorted) and its sha256 hash. Once an hour the agent builds a Merkle tree over the new events and sends one Memo transaction to Solana with the root:
+- **9 Dec:** 326 of the first 338 warnings were on pools that were already empty (a few cents left, frozen numbers). The agent now ignores pools under $10,000 and pools whose numbers have stopped moving. Those warnings stay sealed and can be seen in the [full record](https://proof-of-call-production.up.railway.app/api/signals?all=1), but are left out of the score.
+- **10 Dec (rules v2):** warnings fired mostly on large, well-known tokens, and the random pools were picked from any size. Now: small tokens only, a control pool of a similar size, and a fade in trading no longer counts as coming true.
+- **12 Dec:** the AI reviewer sees the 6-hour liquidity and price trend, and its turn-downs are sealed and scored.
+
+An unsealed check on our own stored snapshots (a replay of the rules over ~5 days, for our own learning, not part of the score) suggests that **sell pressure alone does not predict a drain** (27 pairs: 3.7% for warned pools and 3.7% for random ones), while **money leaving the pool looks more promising** (too few cases to tell yet). Large pools almost never collapse within a day (under 1%), so the long tail is where a warning matters. The next rules version will lean on the liquidity sign, and will again be sealed in advance before it is judged.
+
+## Why Solana
+
+Writing a seal costs a fraction of a cent and lands in seconds, so the agent can seal every hour for the whole hackathon on a few cents. The block time of each Memo transaction proves when a warning was written down. Solana is also where much of the long tail lives: new small tokens launch and trade there every day.
+
+## How to check us
+
+Every warning, control pick, AI turn-down and verdict is an event: a canonical JSON record (keys sorted) and its sha256 hash. Once an hour the agent builds a Merkle tree over the new events and sends one Memo transaction:
 
 ```
 proof-of-call:v1 n=<events> t=<unix time> root=<sha256 hex>
 ```
 
-`GET /api/proof/{eventId}` returns the record, its hash, the Merkle path, the root and the transaction signature. To check it yourself: hash the record (sha256 of the canonical JSON), walk the path to the root, and compare with the memo in the transaction on Solscan. The block time of that transaction proves when the warning was written down.
+On the site, "Check us" recomputes the hash in your browser, walks the Merkle path to the root and links to the transaction on Solscan. The same data is at `GET /api/proof/{eventId}`. The agent signs with its own wallet, kept on the server; the secret never leaves it.
 
-The agent signs with its own wallet, created on the server's disk on first start; the secret never leaves the server. Set `SOLANA_CLUSTER` to `devnet` (default) or `mainnet-beta`, and optionally `SOLANA_RPC_URL`. A memo costs about 0.000005 SOL, so a month of hourly anchors costs well under 0.01 SOL.
+## How the CoinGecko API is used
 
-The transaction is built and signed with Node's built-in crypto (no Solana SDK): a legacy message with the agent as fee payer and one instruction to the Memo program.
+| What | Endpoint |
+|---|---|
+| Find pools to watch | `/onchain/networks/solana/trending_pools`, `/onchain/networks/solana/new_pools` |
+| Snapshot liquidity, price, valuation, volume, buys and sells | `/onchain/networks/solana/pools/multi/{addresses}` |
+| Holder concentration, mint and freeze authority | `/onchain/networks/solana/tokens/{address}/info` |
+| Check a token: its pools | `/onchain/networks/solana/tokens/{address}/pools` |
 
-Coming next: a Phantom wallet check.
+The API keeps no liquidity history, so the agent builds its own from snapshots. The key stays on the server, is sent only as a request header and is never logged. Every page with market data carries "Data by Coingecko API".
 
-## Data attribution
+## Why I built this
 
-Market data: [Coingecko API](https://www.coingecko.com/en/api). Every warning, rule, score and grade is this project's own, not a Coingecko field, and is not financial advice.
+I built trading bots before: one traded spot live, and a later futures bot never got past paper trading because I could not make it profitable. What stayed with me was not a strategy but a habit: don't trust a signal until it has a track record you can check. Most signals in crypto, including the ones I used, have no such record. Proof of Call is that habit turned into a product: a warning service that cannot quietly forget the times it was wrong.
+
+## Run it
+
+Requires Node.js 22.13 or newer. No other dependencies.
+
+```bash
+cp env.example .env        # put your CoinGecko API key (and optionally a Gemini key) in .env
+node --env-file=.env --no-warnings=ExperimentalWarning src/main.js --once   # one cycle, then print status
+npm start                  # web server + agent; set the variables in the environment
+npm test                   # tests use recorded responses, no key or network needed
+```
+
+Useful endpoints: `/health`, `/api/status`, `/api/signals`, `/api/signals/{id}`, `/api/batches`, `/api/proof/{eventId}`, `/api/check?token={address}`, and `/api/replay` (the unsealed replay).
+
+On the hosted version the service sleeps when idle, so an external scheduler opens `/health` every 15 minutes; on waking, the agent runs a cycle if 12 minutes or more have passed since the last one.
+
+## Credits
+
+Market data: [Data by Coingecko API](https://www.coingecko.com/en/api). The rules, the AI review, the scores and the verdicts are this project's own, not CoinGecko's, and none of it is financial advice. Mascot art (Rosomaxa the tracker, Skink the rogue) made with Gemini. MIT license.
