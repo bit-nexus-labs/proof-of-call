@@ -10,7 +10,7 @@ import { accuracy } from './grader.js';
 import { loadOrCreateWallet, createRpc } from './solana.js';
 import { anchorPending, isDue, proofFor } from './anchor.js';
 import { createReviewer } from './review.js';
-import { listSignals, signalDetail, batches, lastRunStartedAt } from './queries.js';
+import { listSignals, signalDetail, batches, lastRunStartedAt, lastCheckAt } from './queries.js';
 
 const cfg = loadConfig();
 
@@ -98,14 +98,14 @@ function sendJson(res, code, body) {
 
 // Static pages: only files that exist in public/ at start-up can be served.
 const PUBLIC_DIR = new URL('../public/', import.meta.url);
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon' };
 const STATIC = new Map(readdirSync(PUBLIC_DIR).map((f) => [`/${f}`, f]));
 STATIC.set('/', 'index.html');
 STATIC.set('/signal', 'signal.html');
 
 function sendStatic(res, file) {
   const ext = file.split('.').pop();
-  res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+  res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': ext === 'jpg' ? 'public, max-age=86400' : 'no-cache' });
   res.end(readFileSync(new URL(file, PUBLIC_DIR)));
 }
 
@@ -131,7 +131,7 @@ function route(req, res) {
   }
   if (p === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.version ?? null), reviews: reviewStats(db),
+      ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.version ?? null), reviews: reviewStats(db),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });

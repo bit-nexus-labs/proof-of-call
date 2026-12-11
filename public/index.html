@@ -28,6 +28,16 @@
     </div>
   </div>
 
+  <section class="block" id="party"><div class="wrap">
+    <figure class="party-art">
+      <img src="/heroes.jpg" width="1600" height="900" loading="lazy" alt="A wolverine with ember-glowing fur sniffs the snow, following a glowing scent trail to a violet and teal lizard on a rock, under an aurora.">
+    </figure>
+    <div class="party">
+      <div><h3>Rosomaxa, the tracker</h3><p>Smells trouble under the snow: notices money quietly leaving a pool before the price shows it. That’s the agent.</p></div>
+      <div><h3>Skink, the rogue</h3><p>Lizards drop their tail to escape. On the long tail of small tokens, a trader needs a warning to do the same, in time.</p></div>
+    </div>
+  </div></section>
+
   <section class="block" id="how"><div class="wrap">
     <h2>How it works</h2>
     <p class="intro">Four steps, every day, without a human in the loop.</p>
@@ -94,12 +104,13 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, verdictIn, fadedNote } from '/common.js';
+import { $, getJson, esc, ago, when, pct, outcome, plainRules, ruleFact, statePill, reviewerPill, txLink, header, footer, showLive, verdictIn, fadedNote } from '/common.js';
 
 let MIN = 0;
 
 $('#top').innerHTML = header('/');
 $('#foot').innerHTML = footer();
+showLive();
 
 function stamp(s) {
   if (s.state === 'confirmed') return '<span class="stamp came animate">CAME TRUE</span>';

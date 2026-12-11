@@ -61,6 +61,11 @@ export function batches(db, limit = 20) {
   return db.prepare('SELECT id, created_at, count, root, signature, cluster FROM batches ORDER BY id DESC LIMIT ?').all(limit);
 }
 
+// When the agent last finished a full check of its pools (0 if never).
+export function lastCheckAt(db) {
+  return db.prepare('SELECT finished_at FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1').get()?.finished_at ?? 0;
+}
+
 export function lastRunStartedAt(db) {
   return db.prepare('SELECT started_at FROM runs ORDER BY id DESC LIMIT 1').get()?.started_at ?? 0;
 }

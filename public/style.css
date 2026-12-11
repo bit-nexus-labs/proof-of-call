@@ -27,7 +27,11 @@ p { max-width: 68ch; }
 /* top bar */
 .bar { border-bottom: 1px solid var(--ink-3); background: rgba(15, 27, 45, 0.92); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(6px); }
 .bar-in { display: flex; align-items: center; gap: 24px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; font: 700 20px var(--display); color: var(--text); text-decoration: none; }
+.live { font: 500 13px var(--body); color: var(--calm); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.live:not(:empty)::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2bb673; }
+.live.late { color: var(--alarm); }
+.live.late::before { background: var(--alarm); }
+.brand { white-space: nowrap; display: flex; align-items: center; gap: 10px; font: 700 20px var(--display); color: var(--text); text-decoration: none; }
 .seal-dot { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--sol-a), var(--sol-b), var(--sol-a)); box-shadow: 0 0 0 3px var(--ink), 0 0 0 4px var(--ink-3); }
 nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
 nav a { color: var(--calm); text-decoration: none; }
@@ -68,6 +72,15 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
   .stamp.animate { animation: thump 0.55s cubic-bezier(.2, 1.6, .4, 1) 0.5s both; }
   @keyframes thump { from { transform: rotate(18deg) scale(2.2); opacity: 0; } to { transform: rotate(9deg) scale(1); opacity: 0.9; } }
 }
+
+/* the heroes */
+.party-art { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--ink-3); background: var(--ink-2, #16263d); }
+.party-art img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.party { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 24px; }
+.party h3 { margin: 0 0 6px; font: 700 22px var(--display); }
+.party p { margin: 0; color: var(--muted, #b9c3d3); max-width: 60ch; }
+@media (max-width: 420px) { .bar-in { gap: 12px; } .live { font-size: 12px; } .brand { font-size: 18px; } }
+@media (max-width: 900px) { .party { grid-template-columns: 1fr; gap: 20px; } }
 
 /* sections */
 section.block { padding: 56px 0; border-top: 1px solid var(--ink-3); }

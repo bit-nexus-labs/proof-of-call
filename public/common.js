@@ -132,13 +132,29 @@ export function header(active) {
   const link = (href, text) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${text}</a>`;
   return `<div class="wrap bar-in">
     <a class="brand" href="/"><span class="seal-dot" aria-hidden="true"></span>Proof of Call</a>
+    <span class="live" id="live" aria-live="polite"></span>
     <nav>${link('/#how', 'How it works')}${link('/#score', 'Are we right?')}${link('/#warnings', 'All warnings')}${link('/#check', 'Check us')}</nav>
   </div>`;
+}
+
+// Shows when the agent last checked its pools, so anyone can see it is still running.
+export async function showLive() {
+  const el = document.getElementById('live');
+  if (!el) return;
+  try {
+    const st = await getJson('/api/status');
+    if (!st.lastCheckAt) return;
+    const mins = Math.max(0, Math.round((Date.now() - st.lastCheckAt) / 60000));
+    const late = mins > 45;
+    el.className = late ? 'live late' : 'live';
+    el.textContent = late ? `Paused: last check ${ago(st.lastCheckAt)}` : `Live: last check ${mins < 1 ? 'just now' : `${mins} min ago`}`;
+    el.title = new Date(st.lastCheckAt).toLocaleString('en-GB');
+  } catch { /* the badge is a nicety; the page works without it */ }
 }
 
 export function footer() {
   return `<div class="wrap foot-in">
     <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by Coingecko API</a>. The warning rules, the AI review and the verdicts are this project’s own, not CoinGecko’s.</p>
-    <p>This is an experiment, not financial advice. The code is open: <a href="https://github.com/bit-nexus-labs/proof-of-call" target="_blank" rel="noopener">GitHub</a>.</p>
+    <p>This is an experiment, not financial advice. The code is open: <a href="https://github.com/bit-nexus-labs/proof-of-call" target="_blank" rel="noopener">GitHub</a>. Mascot art made with Gemini.</p>
   </div>`;
 }

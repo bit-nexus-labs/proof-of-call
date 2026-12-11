@@ -41,12 +41,13 @@
 <footer id="foot"></footer>
 
 <script type="module">
-import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, verdictIn, counted, fadedNote } from '/common.js';
+import { $, getJson, esc, when, ago, usd, outcome, ruleFact, plainRules, statePill, reviewerPill, txLink, poolLink, verifyInBrowser, header, footer, showLive, verdictIn, counted, fadedNote } from '/common.js';
 let MIN = 0;
 let VERSION = null;
 
 $('#top').innerHTML = header('');
 $('#foot').innerHTML = footer();
+showLive();
 const id = Number(new URLSearchParams(location.search).get('id'));
 
 function chart(series, at) {
