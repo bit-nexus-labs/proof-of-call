@@ -41,7 +41,7 @@ export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
   }
   const items = (body?.data ?? []).filter((x) => x?.attributes?.address);
   if (!items.length) return { token, found: false, warnings: sealedWarnings(db, token), checkedAt: now };
-  // The deepest pool is where a seller would actually go.
+  // Of the token's busiest pools, the one with the most money is where a seller would go.
   items.sort((a, b) => Number(b.attributes.reserve_in_usd ?? 0) - Number(a.attributes.reserve_in_usd ?? 0));
   const top = items[0];
   const latest = asRow(parseSnapshot(top, now));

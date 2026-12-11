@@ -155,7 +155,7 @@ function renderCheck(r) {
   const head = r.fired >= 2 ? `${r.fired} of 4 danger signs right now. This is when our agent would ask its AI reviewer.` : r.fired === 1 ? '1 of 4 danger signs right now.' : 'No danger signs right now.';
   return `<div class="check-card">
     <h3>${title}</h3>
-    <p class="muted">Deepest pool: ${esc(r.pool.name ?? '')}, ${usd(r.pool.liquidityUsd)} in it${r.pool.fdvUsd ? `, valued at ${usd(r.pool.fdvUsd)}` : ''}. <a href="https://www.geckoterminal.com/solana/pools/${esc(r.pool.address)}" target="_blank" rel="noopener">Open on GeckoTerminal</a></p>
+    <p class="muted">Main pool: ${esc(r.pool.name ?? '')}, ${usd(r.pool.liquidityUsd)} in it${r.pool.fdvUsd ? `, valued at ${usd(r.pool.fdvUsd)}` : ''}. <a href="https://www.geckoterminal.com/solana/pools/${esc(r.pool.address)}" target="_blank" rel="noopener">Open on GeckoTerminal</a></p>
     <p class="check-head">${esc(head)}</p>
     <ul class="signs">${signs}</ul>${notes}${sealedList(r.warnings)}
     <p class="fine">Checked ${esc(when(r.checkedAt))}. Data by Coingecko API.</p>

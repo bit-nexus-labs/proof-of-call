@@ -25,7 +25,7 @@ export function createClient({ baseUrl, apiKey, minMsBetweenCalls = 250, retries
         headers: { accept: 'application/json', 'x-cg-pro-api-key': apiKey },
       });
       if (res.ok) return { ok: true, body: await res.json() };
-      const retryable = res.status === 429 || res.status >= 500;
+      const retryable = res.status === 408 || res.status === 429 || res.status >= 500;
       return { ok: false, retryable, message: `HTTP ${res.status} for ${pathAndQuery}` };
     } catch (err) {
       return { ok: false, retryable: true, message: maskSecret(err.message, apiKey) };

@@ -74,7 +74,9 @@ async function evaluatePool(ctx, pool) {
   if (!market.length) return { kind: 'quiet', latest };
   if (hasOpenSignal(db, pool)) return { kind: 'open' };
   const token = poolRow(db, pool)?.base_token;
-  const fired = token ? [...market, ...tokenRules(await tokenInfo(client, db, cfg, token, now), cfg.rules)] : market;
+  // Token facts that can't be fetched right now count as no token signs, not a failed cycle.
+  const info = token ? await tokenInfo(client, db, cfg, token, now).catch(() => null) : null;
+  const fired = info ? [...market, ...tokenRules(info, cfg.rules)] : market;
   if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
   return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, rules: fired };
 }

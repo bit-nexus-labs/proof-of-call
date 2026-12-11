@@ -52,3 +52,21 @@ test('a 401 is not retried and the key never appears in the error', async () => 
   assert.equal(calls, 1);
   assert.equal(maskSecret('a secret123 b', 'secret123'), 'a *** b');
 });
+
+test('a page or batch that keeps failing costs only itself, not the whole cycle', async () => {
+  let n = 0;
+  const flaky = async (url) => {
+    n++;
+    // The second trending page always times out; everything else answers.
+    if (url.includes('trending_pools?page=2')) return { ok: false, status: 408, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => pools };
+  };
+  const client = createClient({ baseUrl: 'https://x', apiKey: 'k', minMsBetweenCalls: 0, retries: 1, fetchImpl: flaky });
+  const db = openDb(':memory:');
+  const logs = [];
+  const r = await runCycle({ client, db, cfg, now: 1000, log: (m) => logs.push(m) });
+  assert.equal(status(db).snapshots, pools.data.length);
+  assert.ok(r.poolsTracked > 0);
+  assert.ok(logs.some((m) => m.includes('discovery page skipped')));
+  assert.ok(logs.some((m) => m.startsWith('cycle partial: 1 discovery pages')));
+});
