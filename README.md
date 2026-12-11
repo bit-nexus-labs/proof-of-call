@@ -89,7 +89,7 @@ I built trading bots before: one traded spot live, and a later futures bot never
 Requires Node.js 22.13 or newer. No other dependencies.
 
 ```bash
-cp env.example .env        # put your CoinGecko API key (and optionally a Gemini key) in .env
+cp .env.example .env        # put your CoinGecko API key (and optionally a Gemini key) in .env
 node --env-file=.env --no-warnings=ExperimentalWarning src/main.js --once   # one cycle, then print status
 npm start                  # web server + agent; set the variables in the environment
 npm test                   # tests use recorded responses, no key or network needed
