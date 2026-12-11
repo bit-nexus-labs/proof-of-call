@@ -83,6 +83,12 @@ export function replay(db, cfg, { stepHours = 1, horizonHours = 24, freshMinutes
 
   const groups = { live: tally(), R1: tally(), R2: tally(), 'R1+R2': tally() };
   const base = { poolHours: 0, cameTrue: 0 };
+  // The same figures split by how much money was in the warned pool, to see where the signs work.
+  const bands = [[10e3, 50e3], [50e3, 250e3], [250e3, 1e6]];
+  const bandName = ([lo, hi]) => `$${lo / 1e3}k-${hi / 1e3}k`;
+  const LARGE = 'large (over $1M or valued over $20M, skipped by the live agent)';
+  const byBand = Object.fromEntries([...bands.map(bandName), LARGE].map((b) => [b, { anySign: tally(), live: tally(), base: { poolHours: 0, cameTrue: 0 } }]));
+  const bandOf = (snap) => (isLarge(snap, r) ? LARGE : (() => { const b = bands.find(([lo, hi]) => snap.liquidity_usd >= lo && snap.liquidity_usd < hi); return b && bandName(b); })());
   const blockedUntil = new Map();
   let checkpoints = 0;
 
@@ -95,7 +101,8 @@ export function replay(db, cfg, { stepHours = 1, horizonHours = 24, freshMinutes
       if (i < 0 || t - snaps[i].ts > freshMinutes * 60e3) continue;
       const latest = snaps[i];
       if (!(latest.liquidity_usd >= (r.min_liquidity_at_warning_usd ?? 0))) continue;
-      if (frozen(snaps, i, t, r.frozen_hours ?? 0) || isLarge(latest, r)) continue;
+      if (frozen(snaps, i, t, r.frozen_hours ?? 0)) continue;
+      const large = isLarge(latest, r);
       const future = snaps.filter((s) => s.ts > t && s.ts <= t + horizonHours * HOUR);
       // Only pools still being watched near the end of the window can be graded.
       if (!future.length || future[future.length - 1].ts < t + (horizonHours - 4) * HOUR) continue;
@@ -104,11 +111,12 @@ export function replay(db, cfg, { stepHours = 1, horizonHours = 24, freshMinutes
         cameTrue: Boolean(firstBreach(ref, future, g, { countVolume: false })),
         faded: future.some((s) => ref.base_volume24 > 0 && s.volume_h24 !== null && s.volume_h24 <= ref.base_volume24 * g.volume_floor_ratio),
       };
-      base.poolHours++;
-      if (outcome.cameTrue) base.cameTrue++;
+      if (!large) { base.poolHours++; if (outcome.cameTrue) base.cameTrue++; }
+      const band = bandOf(latest);
+      if (band) { const bb = byBand[band].base; bb.poolHours++; if (outcome.cameTrue) bb.cameTrue++; }
       const j = atOrBefore(snaps, t - r.lookback_hours * HOUR);
       const market = marketRules(latest, j >= 0 ? snaps[j] : null, r);
-      const entry = { pool, latest, outcome };
+      const entry = { pool, latest, outcome, large };
       if (!market.length) { quiet.push(entry); continue; }
       if ((blockedUntil.get(pool) ?? 0) > t) continue;
       const info = tokenInfo.get(token);
@@ -117,10 +125,13 @@ export function replay(db, cfg, { stepHours = 1, horizonHours = 24, freshMinutes
     }
     for (const w of fired) {
       blockedUntil.set(w.pool, t + horizonHours * HOUR);
-      const control = pickControl(quiet, w.latest, g.control_match_bands, random);
+      const control = pickControl(quiet.filter((q) => q.large === w.large), w.latest, g.control_match_bands, random);
       if (!control) continue;
-      for (const name of [w.market, ...(w.live ? ['live'] : [])]) {
-        const tl = groups[name];
+      // Large pools are compared only with large quiet pools, and only in their own group.
+      const band = bandOf(w.latest);
+      const targets = w.large ? [] : [groups[w.market], w.live && groups.live];
+      if (band) targets.push(byBand[band].anySign, w.live && byBand[band].live);
+      for (const tl of targets) {
         if (!tl) continue;
         tl.pairs++;
         if (w.outcome.cameTrue) tl.warned.hits++;
@@ -143,5 +154,10 @@ export function replay(db, cfg, { stepHours = 1, horizonHours = 24, freshMinutes
     tokenInfoKnown: tokenInfo.size,
     baseRate: { poolHours: base.poolHours, cameTrue: base.cameTrue, rate: rate(base.cameTrue, base.poolHours) },
     groups: Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, finish(v)])),
+    byPoolSize: Object.fromEntries(Object.entries(byBand).map(([k, v]) => [k, {
+      baseRate: { poolHours: v.base.poolHours, cameTrue: v.base.cameTrue, rate: rate(v.base.cameTrue, v.base.poolHours) },
+      anySign: finish(v.anySign),
+      live: finish(v.live),
+    }])),
   };
 }
