@@ -108,6 +108,9 @@ export function openDb(dataDir) {
   // Which rule set made a warning (NULL = the first rules), and when trading in the pool faded.
   try { db.exec('ALTER TABLE signals ADD COLUMN rules_version TEXT'); } catch { /* already there */ }
   try { db.exec('ALTER TABLE signals ADD COLUMN faded_at INTEGER'); } catch { /* already there */ }
+  // 1 = a candidate the AI reviewer turned down. It is sealed and graded like a warning, so the
+  // reviewer's own judgement gets a public score too. NULL for warnings and controls.
+  try { db.exec('ALTER TABLE signals ADD COLUMN declined INTEGER'); } catch { /* already there */ }
   return db;
 }
 
@@ -192,17 +195,22 @@ export function saveTokenInfo(db, token, info, now) {
   `).run(token, now, JSON.stringify(info));
 }
 
+// A declined candidate does not stop a later warning on the same pool.
 export function hasOpenSignal(db, pool) {
-  return !!db.prepare(`SELECT 1 FROM signals WHERE pool = ? AND state IN ('detected','monitoring','confirmed') AND outcome_7d IS NULL`).get(pool);
+  return !!db.prepare(`SELECT 1 FROM signals WHERE pool = ? AND declined IS NULL AND state IN ('detected','monitoring','confirmed') AND outcome_7d IS NULL`).get(pool);
+}
+
+export function hasOpenDecline(db, pool) {
+  return !!db.prepare('SELECT 1 FROM signals WHERE pool = ? AND declined = 1 AND outcome_7d IS NULL').get(pool);
 }
 
 export function insertSignal(db, s) {
   return Number(db.prepare(`
     INSERT INTO signals (pool, token, is_control, paired_with, detected_at, rules_json, reason, reviewer,
-      base_liquidity, base_price, base_volume24, state, rules_version)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected', ?)
+      base_liquidity, base_price, base_volume24, state, rules_version, declined)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected', ?, ?)
   `).run(s.pool, s.token, s.isControl ? 1 : 0, s.pairedWith ?? null, s.detectedAt, JSON.stringify(s.rules),
-    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24, s.rulesVersion ?? null).lastInsertRowid);
+    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24, s.rulesVersion ?? null, s.declined ? 1 : null).lastInsertRowid);
 }
 
 export function openSignals(db) {

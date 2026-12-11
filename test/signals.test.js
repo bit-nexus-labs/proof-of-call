@@ -206,3 +206,28 @@ test('a top-10 share above 100% is treated as a data error, not a danger sign', 
   assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '105.0' } } }, r), null);
   assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '76.0' } } }, r).rule, 'R3');
 });
+
+test('a candidate the AI turns down is sealed and graded, but is not a warning', async () => {
+  const { listSignals } = await import('../src/queries.js');
+  const { candidateFacts } = await import('../src/review.js');
+  const db = openDb(':memory:');
+  const now = 100 * H;
+  seed(db, now);
+  let seen;
+  const review = async (c) => { seen = candidateFacts(c); return { warn: false, reason: 'Liquidity is steady.', reviewer: 'ai:m1' }; };
+  const r = await detect({ client: null, db, cfg, now, pools: ['bad', 'calm1', 'calm2'], review, random: () => 0 });
+  assert.equal(r.signals, 0);
+  assert.equal(r.vetoed, 1);
+  assert.ok(seen.liquidity_over_6h, 'the reviewer sees the 6-hour liquidity move');
+  const rows = db.prepare('SELECT * FROM signals').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].declined, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 1, 'the decline is sealed');
+  assert.equal(listSignals(db).length, 0, 'it is not listed as a warning');
+  const a = accuracy(db, 0, cfg.rules.version);
+  assert.equal(a.warnings.total, 0);
+  assert.equal(a.declinedByAi.total, 1);
+  // A second cycle does not seal the same decline again while it is open.
+  await detect({ client: null, db, cfg, now: now + 7 * H, pools: ['bad', 'calm1', 'calm2'], review, random: () => 0 });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM signals WHERE declined = 1').get().n, 1);
+});

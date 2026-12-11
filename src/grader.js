@@ -67,7 +67,7 @@ export function gradeAll({ db, cfg, now }) {
 export function countedPairs(db, minLiquidity, rulesVersion = null) {
   return db.prepare(`
     SELECT s.id AS w, c.id AS c FROM signals s JOIN signals c ON c.paired_with = s.id AND c.is_control = 1
-    WHERE s.is_control = 0 AND s.base_liquidity >= ? AND c.base_liquidity >= ?
+    WHERE s.is_control = 0 AND s.declined IS NULL AND s.base_liquidity >= ? AND c.base_liquidity >= ?
       AND (? IS NULL OR s.rules_version = ?)
   `).all(minLiquidity, minLiquidity, rulesVersion, rulesVersion);
 }
@@ -88,10 +88,15 @@ export function accuracy(db, minLiquidity = 0, rulesVersion = null) {
       final: { graded: final.length, confirmed: final.filter((r) => r.outcome_7d === 'confirmed').length },
     };
   };
-  const all = db.prepare('SELECT COUNT(*) AS n FROM signals WHERE is_control = 0').get().n;
+  const all = db.prepare('SELECT COUNT(*) AS n FROM signals WHERE is_control = 0 AND declined IS NULL').get().n;
+  const declined = db.prepare(`
+    SELECT id, is_control, outcome_24h, outcome_7d, state FROM signals
+    WHERE declined = 1 AND base_liquidity >= ? AND (? IS NULL OR rules_version = ?)
+  `).all(minLiquidity, rulesVersion, rulesVersion);
   return {
     warnings: summarize(rows.filter((r) => !r.is_control)),
     control: summarize(rows.filter((r) => r.is_control)),
+    declinedByAi: summarize(declined),
     excludedWarnings: all - pairs.length,
     minLiquidity,
     rulesVersion,

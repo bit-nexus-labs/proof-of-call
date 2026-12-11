@@ -26,7 +26,7 @@ export function listSignals(db, { limit = 50, offset = 0, minLiquidity = 0, rule
     LEFT JOIN pools p ON p.address = s.pool
     LEFT JOIN signals c ON c.paired_with = s.id AND c.is_control = 1
     LEFT JOIN pools cp ON cp.address = c.pool
-    WHERE s.is_control = 0 AND COALESCE(s.base_liquidity, 0) >= ?
+    WHERE s.is_control = 0 AND s.declined IS NULL AND COALESCE(s.base_liquidity, 0) >= ?
       AND (? IS NULL OR s.rules_version = ?)
     ORDER BY s.detected_at DESC, s.id DESC
     LIMIT ? OFFSET ?
@@ -77,7 +77,7 @@ export function openWarningsByToken(db, tokens) {
   return db.prepare(`
     SELECT s.id, s.token, s.pool, s.state, s.detected_at, s.reason, s.rules_json, p.name AS pool_name
     FROM signals s LEFT JOIN pools p ON p.address = s.pool
-    WHERE s.is_control = 0 AND s.outcome_7d IS NULL AND s.token IN (${marks})
+    WHERE s.is_control = 0 AND s.declined IS NULL AND s.outcome_7d IS NULL AND s.token IN (${marks})
     ORDER BY s.detected_at DESC
   `).all(...tokens).map(shape);
 }

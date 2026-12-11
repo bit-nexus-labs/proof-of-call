@@ -3,7 +3,7 @@
 import { marketRules, tokenRules } from './rules.js';
 import {
   latestSnapshot, snapshotAtOrBefore, poolRow, cachedTokenInfo, saveTokenInfo,
-  hasOpenSignal, insertSignal, saveReview, recentVeto, snapshotsBetween, markPoolHealth,
+  hasOpenSignal, hasOpenDecline, insertSignal, saveReview, recentVeto, snapshotsBetween, markPoolHealth,
 } from './db.js';
 import { candidateFacts } from './review.js';
 import { recordSignal } from './events.js';
@@ -76,7 +76,7 @@ async function evaluatePool(ctx, pool) {
   const token = poolRow(db, pool)?.base_token;
   const fired = token ? [...market, ...tokenRules(await tokenInfo(client, db, cfg, token, now), cfg.rules)] : market;
   if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
-  return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, rules: fired };
+  return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, rules: fired };
 }
 
 // Where the pools of one cycle dropped out, and which danger signs fired on the ones that got
@@ -108,7 +108,18 @@ export async function detect({ client, db, cfg, now, pools, review, random = Mat
     if (review && recentVeto(db, c.pool, now - vetoMs)) continue;
     const verdict = review ? await review(c) : { warn: true, reason: null, reviewer: 'rules' };
     if (review) saveReview(db, { pool: c.pool, ts: now, ...verdict, facts: candidateFacts(c) });
-    if (!verdict.warn) { vetoed++; continue; }
+    if (!verdict.warn) {
+      vetoed++;
+      // The AI's "no" is sealed and graded too, once per pool while it is open.
+      if (verdict.reviewer?.startsWith('ai:') && !hasOpenDecline(db, c.pool)) {
+        const declinedId = insertSignal(db, {
+          pool: c.pool, token: c.token, detectedAt: now, rules: c.rules, declined: true,
+          reason: verdict.reason, reviewer: verdict.reviewer, rulesVersion: cfg.rules.version, ...baseline(c.latest),
+        });
+        recordSignal(db, declinedId, now);
+      }
+      continue;
+    }
     const id = insertSignal(db, {
       pool: c.pool, token: c.token, detectedAt: now, rules: c.rules,
       reason: verdict.reason, reviewer: verdict.reviewer, rulesVersion: cfg.rules.version, ...baseline(c.latest),

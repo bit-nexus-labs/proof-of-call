@@ -43,7 +43,7 @@
     <p class="intro">Four steps, every day, without a human in the loop.</p>
     <div class="steps">
       <div class="step"><div class="n">1</div><h3>Watch</h3><p>Every 15 minutes we check hundreds of small Solana pools with CoinGecko data: how much money is in each pool, the price, and how many people buy and sell. Big, well-known tokens are left out.</p></div>
-      <div class="step"><div class="n">2</div><h3>Warn</h3><p>When at least two danger signs appear at once, an AI reviewer looks at the numbers and writes a short warning in plain words.</p></div>
+      <div class="step"><div class="n">2</div><h3>Warn</h3><p>When at least two danger signs appear at once, an AI reviewer looks at the numbers and the last 6 hours, then writes a short warning in plain words, or turns the case down.</p></div>
       <div class="step"><div class="n">3</div><h3>Seal</h3><p>Every hour we write a fingerprint of all new warnings into a Solana transaction. After that, nobody, not even us, can change or delete a warning.</p></div>
       <div class="step"><div class="n">4</div><h3>Score</h3><p>After 24 hours and after 7 days we check what really happened, and compare it with random pools of a similar size, picked at the same moment.</p></div>
     </div>
@@ -94,7 +94,7 @@
     <h2>Questions</h2>
     <details><summary>What is a pool, and why does its money matter?</summary><p>Small tokens are traded in pools: a pot with the token on one side and SOL or USDC on the other. When you sell, you take money out of that pot. If the pot is draining, the same sale gets you less, and at some point there is almost nobody left to sell to.</p></details>
     <details><summary>Which tokens do you watch?</summary><p>The long tail: small Solana tokens, valued at under $20 million, whose pool still holds between $10,000 and $1 million. Large, well-known tokens are left out. Their big holders are often exchanges or project treasuries, so the danger signs fire without meaning much.</p></details>
-    <details><summary>Did the rules ever change?</summary><p>Yes, twice, and we say so instead of hiding it. On 9 Dec 2026 we stopped warning on pools that were already empty. On 10 Dec 2026 we limited warnings to small tokens, started picking the random pool from pools of a similar size, and stopped counting a fade in trading as a warning coming true. Warnings made under the earlier rules are still sealed on Solana and can be seen <a href="/api/signals?all=1">in the full record</a>, but they are not in the score.</p></details>
+    <details><summary>Did the rules ever change?</summary><p>Yes, a few times, and we say so instead of hiding it. On 9 Dec 2026 we stopped warning on pools that were already empty. On 10 Dec 2026 we limited warnings to small tokens, started picking the random pool from pools of a similar size, and stopped counting a fade in trading as a warning coming true. On 12 Dec 2026 the AI reviewer started seeing how liquidity and price moved over the last 6 hours, and every candidate it turns down is now sealed and scored too. Warnings made under the earlier rules are still sealed on Solana and can be seen <a href="/api/signals?all=1">in the full record</a>, but they are not in the score.</p></details>
     <details><summary>Is this financial advice?</summary><p>No. It’s a public experiment that tests whether simple danger signs predict trouble better than chance. The rules, the AI review and the verdicts are our own.</p></details>
     <details><summary>Why Solana?</summary><p>Writing a seal costs a fraction of a cent and takes seconds, so we can seal every hour. That makes it cheap to prove that a warning existed before the outcome.</p></details>
     <details><summary>Where does the data come from?</summary><p>All market data comes from the CoinGecko API: trending and new Solana pools, their liquidity, price, volume and trades, and token facts such as holder concentration and mint or freeze authority.</p></details>
@@ -195,6 +195,13 @@ async function loadScore(st) {
     : rc === 0 ? `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`
     : rw >= rc ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones (${both}).`
     : `So far, warned pools got into trouble less often than random ones (${both}). It’s early, and we show it as it is.`;
+  const d = st.accuracy.declinedByAi;
+  if (d && d.total) {
+    const checked = d.early.graded
+      ? `${d.early.confirmed} of the ${d.early.graded} checked after a day got into trouble.`
+      : 'None of them has been checked after a day yet.';
+    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="ai-line" id="ai-line">The AI reviewer turned down ${d.total} candidate${d.total === 1 ? '' : 's'} where the danger signs fired. Its “no” is sealed and checked the same way, so its judgement gets a score too: ${checked}</p>`);
+  }
   if (st.accuracy.excludedWarnings) {
     $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">This page and the score show only warnings made under the current rules, since 10 Dec 2026: small tokens whose pool still has at least $${MIN.toLocaleString('en-US')} in it, each compared with a random pool of a similar size. ${st.accuracy.excludedWarnings} earlier warnings, made on pools that were already empty or on large tokens, are left out. They stay sealed on Solana: <a href="/api/signals?all=1">see the full record</a>.</p>`);
   }

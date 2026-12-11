@@ -73,6 +73,9 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
   @keyframes thump { from { transform: rotate(18deg) scale(2.2); opacity: 0; } to { transform: rotate(9deg) scale(1); opacity: 0.9; } }
 }
 
+/* the AI's own score */
+.ai-line { margin: 12px 0 0; padding: 14px 18px; border-radius: 12px; background: var(--ink-2); color: var(--text); max-width: 75ch; }
+
 /* the heroes */
 .party-art { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--ink-3); background: var(--ink-2, #16263d); }
 .party-art img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
