@@ -178,7 +178,9 @@ async function loadScore(st) {
   const rc = c.early.graded ? c.early.confirmed / c.early.graded : 0;
   const both = `${pct(w.early.confirmed, w.early.graded)} of warned pools against ${pct(c.early.confirmed, c.early.graded)} of random ones`;
   $('#verdict-line').textContent = !w.early.graded ? 'The first 24-hour results will appear here a day after the first warnings.'
-    : rw === 0 && rc === 0 ? `So far, none of the ${w.early.graded} warned pools and none of the random ones got into trouble within a day. It’s early.`
+    : rw === 0 && rc === 0 ? (w.early.graded === 1
+      ? 'So far, the one warned pool checked after a day didn’t get into trouble, and neither did its random pool. It’s early.'
+      : `So far, none of the ${w.early.graded} warned pools and none of the random ones got into trouble within a day. It’s early.`)
     : rc === 0 ? `So far, ${pct(w.early.confirmed, w.early.graded)} of warned pools got into trouble within a day, and none of the random ones did.`
     : rw >= rc ? `So far, warned pools got into trouble ${(rw / rc).toFixed(1)} times as often as random ones (${both}).`
     : `So far, warned pools got into trouble less often than random ones (${both}). It’s early, and we show it as it is.`;
