@@ -80,3 +80,12 @@ test('who controls the token is read from Solana when the chain answers', async 
   assert.equal(r.honeypot, 'no');
   assert.equal(await mintOnChain(async () => { throw new Error('down'); }, TOKEN), null);
 });
+
+test('every pool of the token is listed with the total, so money moving between pools shows', async () => {
+  const db = openDb(':memory:');
+  const client = fakeClient([pool('a', 20000, 10, 10), pool('b', 60000, 10, 40)], { name: 'Abc', symbol: 'ABC' });
+  const r = await checkToken({ client, db, cfg, token: TOKEN, now: 100 * H });
+  assert.deepEqual(r.pools.map((p) => [p.address, p.liquidityUsd]), [['b', 60000], ['a', 20000]]);
+  assert.equal(r.totalLiquidityUsd, 80000);
+  assert.equal(r.pools[0].liquidity6hAgoUsd, null, 'no history for this pool');
+});

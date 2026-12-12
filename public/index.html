@@ -139,6 +139,16 @@ const SIGN_UNKNOWN = {
   R3: 'We could not read who holds this token right now.',
   R4: 'CoinGecko has no token details for this one.',
 };
+// All of the token's pools: money leaving one pool may only have moved to another.
+function poolList(r) {
+  const pools = r.pools ?? [];
+  if (pools.length < 2) return '';
+  const rows = pools.map((p) => {
+    const was = p.liquidity6hAgoUsd != null ? `, 6 h ago ${usd(p.liquidity6hAgoUsd)}` : '';
+    return `<li>${esc(p.name ?? 'pool')}${p.dex ? ` (${esc(p.dex)})` : ''}: ${usd(p.liquidityUsd)}${was}</li>`;
+  }).join('');
+  return `<details class="pools"><summary>${pools.length} pools, ${usd(r.totalLiquidityUsd)} in all</summary><ul>${rows}</ul></details>`;
+}
 function renderCheck(r) {
   if (!r.found) return `<div class="check-card"><p>No pools found for this token on Solana. Check the address.</p>${sealedList(r.warnings)}</div>`;
   const title = esc(r.name || r.symbol || r.pool.name || 'This token');
@@ -165,7 +175,7 @@ function renderCheck(r) {
     <h3>${title}</h3>
     <p class="muted">Main pool: ${esc(r.pool.name ?? '')}, ${usd(r.pool.liquidityUsd)} in it${r.pool.fdvUsd ? `, valued at ${usd(r.pool.fdvUsd)}` : ''}. <a href="https://www.geckoterminal.com/solana/pools/${esc(r.pool.address)}" target="_blank" rel="noopener">Open on GeckoTerminal</a></p>
     <p class="check-head">${esc(head)}</p>
-    <ul class="signs">${signs}${extra.join('')}</ul>${chainNote}${notes}${sealedList(r.warnings)}
+    <ul class="signs">${signs}${extra.join('')}</ul>${chainNote}${notes}${poolList(r)}${sealedList(r.warnings)}
     <p class="fine">Checked ${esc(when(r.checkedAt))}. Data by Coingecko API.</p>
   </div>`;
 }

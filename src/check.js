@@ -74,6 +74,23 @@ function r3Sign(info, r3, r) {
   return { rule: 'R3', state: 'no', detail: { top10Pct: wallets ?? all, allHoldersPct: all } };
 }
 
+function allPools(db, items, now, r) {
+  return items.slice(0, 20).map((x) => {
+    const a = x.attributes;
+    const before = snapshotAtOrBefore(db, a.address, now - r.lookback_hours * HOUR);
+    const fresh = before && before.ts >= now - (r.lookback_hours + 2) * HOUR;
+    return {
+      address: a.address,
+      name: a.name ?? null,
+      dex: x.relationships?.dex?.data?.id ?? null,
+      liquidityUsd: Number(a.reserve_in_usd) || 0,
+      volume24Usd: Number(a.volume_usd?.h24) || 0,
+      createdAt: a.pool_created_at ? Date.parse(a.pool_created_at) : null,
+      liquidity6hAgoUsd: fresh ? before.liquidity_usd : null,
+    };
+  });
+}
+
 export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc = null }) {
   const r = cfg.rules;
   let body;
@@ -118,6 +135,10 @@ export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc
     name: info?.name ?? null,
     symbol: info?.symbol ?? null,
     pool: { address: poolAddress, name: top.attributes.name ?? null, liquidityUsd: latest.liquidity_usd, fdvUsd: latest.fdv_usd },
+    // Every pool CoinGecko returns for the token (its busiest ones), so money moving from one pool to
+    // another is visible. "6h ago" only where the agent has history for that pool.
+    pools: allPools(db, items, now, r),
+    totalLiquidityUsd: items.reduce((sum, x) => sum + (Number(x.attributes.reserve_in_usd) || 0), 0),
     large: isLarge(latest, r),
     tooSmall: !(latest.liquidity_usd >= (r.min_liquidity_at_warning_usd ?? 0)),
     signs,
