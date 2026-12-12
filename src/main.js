@@ -12,6 +12,7 @@ import { loadOrCreateWallet, createRpc } from './solana.js';
 import { anchorPending, isDue, proofFor } from './anchor.js';
 import { createReviewer } from './review.js';
 import { listSignals, signalDetail, batches, lastRunStartedAt, lastCheckAt } from './queries.js';
+import { auditR3 } from './audit-r3.js';
 
 const cfg = loadConfig();
 
@@ -112,6 +113,7 @@ function sendStatic(res, file) {
 
 // The pinger service calls /api/tick every 15 minutes. A run starts only if the last one began
 // at least min_tick_minutes ago, so extra calls from anyone else cannot burn the API quota.
+const auditState = { running: false, result: null, at: 0 };
 let replayCache = null;
 
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
@@ -175,6 +177,20 @@ function route(req, res) {
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
   // Unsealed replay of the rules over stored snapshots, for checking the rules only; not linked
   // from the pages. Heavy, so the result is kept for an hour.
+  // One-off audit of sign R3, run in the background on first request; unsealed, not linked.
+  if (p === '/api/audit/r3') {
+    const fresh = auditState.result && Date.now() - auditState.at < 6 * 3600e3;
+    if (!fresh && !auditState.running) {
+      auditState.running = true;
+      auditState.startedAt = Date.now();
+      auditR3({ db, client, rpc, cfg, log: console.log })
+        .then((r) => { auditState.result = r; auditState.at = Date.now(); console.log(`r3 audit done: ${JSON.stringify({ all: r.all, warned: r.warned, failed: r.failed })}`); })
+        .catch((e) => { auditState.error = String(e.message).slice(0, 200); console.log(`r3 audit failed: ${auditState.error}`); })
+        .finally(() => { auditState.running = false; });
+    }
+    if (auditState.result && !auditState.running) return sendJson(res, 200, auditState.result);
+    return sendJson(res, 202, { running: auditState.running, startedAt: auditState.startedAt, error: auditState.error ?? null });
+  }
   if (p === '/api/replay') {
     if (!replayCache || Date.now() - replayCache.at > 3600e3) replayCache = { at: Date.now(), body: replay(db, cfg) };
     return sendJson(res, 200, replayCache.body);
