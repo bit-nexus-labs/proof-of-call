@@ -148,6 +148,14 @@ function renderCheck(r) {
     const mark = s.state === 'yes' ? '<span class="pill st-alarm">Yes</span>' : s.state === 'no' ? '<span class="pill st-invalidated">No</span>' : '<span class="pill st-watching">Unknown</span>';
     return `<li><span class="sign-name">${t.icon} ${esc(t.title)}</span>${mark}<span class="sign-fact">${esc(fact)}</span></li>`;
   }).join('');
+  const extra = [];
+  if (r.honeypot === 'yes') extra.push('<li class="bad"><span class="sign-name">🪤 Honeypot</span><span class="pill st-alarm">Yes</span><span class="sign-fact">CoinGecko flags this token as a honeypot: buying may work, selling may not.</span></li>');
+  else if (r.honeypot === 'no') extra.push('<li><span class="sign-name">🪤 Honeypot</span><span class="pill st-invalidated">No</span><span class="sign-fact">CoinGecko does not flag it as a honeypot.</span></li>');
+  for (const x of r.chain?.risky ?? []) {
+    const fee = x.extension === 'transferFeeConfig' && r.chain.transferFeeBps != null ? ` (${(r.chain.transferFeeBps / 100).toFixed(2)}%)` : '';
+    extra.push(`<li class="bad"><span class="sign-name">⚠️ Token-2022 rule</span><span class="pill st-alarm">Yes</span><span class="sign-fact">On Solana: ${esc(x.meaning)}${esc(fee)}.</span></li>`);
+  }
+  const chainNote = r.chain ? '<p class="muted">Who controls the token was read straight from its mint account on Solana.</p>' : '';
   const notes = [
     r.large && 'This is a large, well-known token. Our signs are made for small ones, so read them with care.',
     r.tooSmall && 'The pool holds less than $10,000: selling any real amount here is already hard.',
@@ -157,7 +165,7 @@ function renderCheck(r) {
     <h3>${title}</h3>
     <p class="muted">Main pool: ${esc(r.pool.name ?? '')}, ${usd(r.pool.liquidityUsd)} in it${r.pool.fdvUsd ? `, valued at ${usd(r.pool.fdvUsd)}` : ''}. <a href="https://www.geckoterminal.com/solana/pools/${esc(r.pool.address)}" target="_blank" rel="noopener">Open on GeckoTerminal</a></p>
     <p class="check-head">${esc(head)}</p>
-    <ul class="signs">${signs}</ul>${notes}${sealedList(r.warnings)}
+    <ul class="signs">${signs}${extra.join('')}</ul>${chainNote}${notes}${sealedList(r.warnings)}
     <p class="fine">Checked ${esc(when(r.checkedAt))}. Data by Coingecko API.</p>
   </div>`;
 }

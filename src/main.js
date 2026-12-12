@@ -127,7 +127,7 @@ async function checkRoute(req, res, token) {
     if (hit) return sendJson(res, 200, hit);
     const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
     if (!checkGuard.allow(ip, now)) return sendJson(res, 429, { error: 'Too many checks right now. Try again in a minute.' });
-    const body = await checkToken({ client, db, cfg, token, now });
+    const body = await checkToken({ client, db, cfg, token, now, rpc });
     checkGuard.store(token, body, now);
     return sendJson(res, 200, body);
   } catch (err) {

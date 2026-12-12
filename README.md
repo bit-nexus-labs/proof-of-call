@@ -57,6 +57,8 @@ An unsealed check on our own stored snapshots (a replay of the rules over ~5 day
 
 ## Why Solana
 
+The agent reads Solana as well as writing to it: **Check a token** reads the token's mint account straight from the chain (`getAccountInfo`) to see who can still print or freeze it, and flags Token-2022 rules that let a creator take or block a holder's tokens (transfer fees, a permanent delegate, a transfer hook, paused or frozen-by-default accounts). The chain overrides the indexer when they disagree.
+
 Writing a seal costs a fraction of a cent and lands in seconds, so the agent can seal every hour for the whole hackathon on a few cents. The block time of each Memo transaction proves when a warning was written down. Solana is also where much of the long tail lives: new small tokens launch and trade there every day.
 
 ## How to check us
@@ -79,6 +81,18 @@ On the site, "Check us" recomputes the hash in your browser, walks the Merkle pa
 | Check a token: its pools | `/onchain/networks/solana/tokens/{address}/pools` |
 
 The API keeps no liquidity history, so the agent builds its own from snapshots. The key stays on the server, is sent only as a request header and is never logged. Every page with market data carries "Data by Coingecko API".
+
+## Built during the hackathon
+
+Everything in this repository is new work, written from 5 December 2026 inside the hackathon window; the commit history shows it.
+
+| Date | What was added |
+|---|---|
+| 5 Dec | Collector of trending and new Solana pools (CoinGecko API), the four danger signs, self-grading against a random control pool, hourly Merkle root on Solana |
+| 9 Dec | AI review of every candidate, grounded in CoinGecko facts; the web pages with the score and the in-browser seal check; mainnet sealing; empty and frozen pools left out |
+| 10 Dec | Rules v2: small tokens only, a control pool of a similar size, a fade in trading no longer counts; a log of where pools drop out each cycle |
+| 11 Dec | Impossible holder shares ignored; a busy AI model falls back to the next one |
+| 12 Dec | The AI's own "no" sealed and scored; the 6-hour trend for the AI; Check a token, with the mint read on Solana and CoinGecko's honeypot flag; a live/paused badge; the mascots; a cycle no longer stops on one failed API call; the unsealed replay |
 
 ## Why I built this
 

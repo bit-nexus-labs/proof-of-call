@@ -59,3 +59,24 @@ test('the guard caches answers and limits how often anyone can ask', () => {
   assert.deepEqual(g.cached('t', 60e3), { ok: 1 });
   assert.equal(g.cached('t', 6 * 60e3), null);
 });
+
+test('who controls the token is read from Solana when the chain answers', async () => {
+  const { mintOnChain } = await import('../src/check.js');
+  const rpc = async (method) => {
+    assert.equal(method, 'getAccountInfo');
+    return { value: { owner: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PeYjm1G1qG1kDwEz', data: { parsed: { info: {
+      mintAuthority: null, freezeAuthority: 'F1', extensions: [{ extension: 'transferFeeConfig', state: { newerTransferFee: { transferFeeBasisPoints: 500 } } }, { extension: 'metadataPointer' }],
+    } } } } };
+  };
+  const m = await mintOnChain(rpc, TOKEN);
+  assert.deepEqual({ program: m.program, mint: m.mint, freeze: m.freeze, fee: m.transferFeeBps }, { program: 'token-2022', mint: false, freeze: true, fee: 500 });
+  assert.deepEqual(m.risky.map((x) => x.extension), ['transferFeeConfig']);
+  const db = openDb(':memory:');
+  const client = fakeClient([pool('deep', 60000, 10, 10)], { mint_authority: 'yes', freeze_authority: 'no', is_honeypot: 'no' });
+  const r = await checkToken({ client, db, cfg, token: TOKEN, now: 100 * H, rpc });
+  const r4 = r.signs.find((s) => s.rule === 'R4');
+  assert.equal(r4.onChain, true);
+  assert.deepEqual({ mint: r4.detail.mint, freeze: r4.detail.freeze }, { mint: false, freeze: true }, 'the chain overrides the indexer');
+  assert.equal(r.honeypot, 'no');
+  assert.equal(await mintOnChain(async () => { throw new Error('down'); }, TOKEN), null);
+});

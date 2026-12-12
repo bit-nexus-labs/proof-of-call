@@ -9,6 +9,39 @@ import { snapshotAtOrBefore } from './db.js';
 import { isLarge, tokenInfo } from './detector.js';
 
 const HOUR = 3600e3;
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+// Token-2022 extensions that let the creator take or block a holder's tokens.
+const RISKY_EXTENSIONS = {
+  transferFeeConfig: 'a fee is taken on every transfer',
+  permanentDelegate: 'the creator can move tokens out of any wallet',
+  transferHook: 'every transfer runs the creator’s own program, which can block sells',
+  nonTransferable: 'the token cannot be transferred',
+  defaultAccountState: 'new holders can start out frozen',
+  pausableConfig: 'transfers can be paused',
+};
+
+// Reads the token's mint account straight from Solana: who can still print or freeze it, and
+// which Token-2022 extensions it carries. Returns null if the chain can't be reached.
+export async function mintOnChain(rpc, mint) {
+  if (!rpc) return null;
+  try {
+    const r = await rpc('getAccountInfo', [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+    const v = r?.value;
+    const info = v?.data?.parsed?.info;
+    if (!info) return null;
+    const extensions = (info.extensions ?? []).map((e) => e.extension).filter((e) => RISKY_EXTENSIONS[e]);
+    const fee = (info.extensions ?? []).find((e) => e.extension === 'transferFeeConfig')?.state?.newerTransferFee?.transferFeeBasisPoints;
+    return {
+      program: v.owner === TOKEN_PROGRAM ? 'token' : 'token-2022',
+      mint: Boolean(info.mintAuthority),
+      freeze: Boolean(info.freezeAuthority),
+      risky: extensions.map((e) => ({ extension: e, meaning: RISKY_EXTENSIONS[e] })),
+      transferFeeBps: Number.isFinite(Number(fee)) ? Number(fee) : null,
+    };
+  } catch {
+    return null;
+  }
+}
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export const isTokenAddress = (s) => typeof s === 'string' && ADDRESS.test(s);
@@ -30,7 +63,7 @@ function sealedWarnings(db, token) {
   `).all(token);
 }
 
-export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
+export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc = null }) {
   const r = cfg.rules;
   let body;
   try {
@@ -52,10 +85,14 @@ export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
   const historyOk = earlier && earlier.ts >= now - (r.lookback_hours + 2) * HOUR;
   const info = await tokenInfo(client, db, cfg, token, now);
 
+  // The chain is the source of truth for who controls the token; CoinGecko's fields are the fallback.
+  const chain = await mintOnChain(rpc, token);
   const r1 = historyOk ? liquidityDraining(latest, earlier, r) : null;
   const r2 = sellersDominate(latest, r);
   const r3 = holdersConcentrated(info, r);
-  const r4 = authorityOpen(info);
+  const r4 = chain
+    ? (chain.mint || chain.freeze ? { rule: 'R4', label: 'Mint or freeze authority still active', mint: chain.mint, freeze: chain.freeze } : null)
+    : authorityOpen(info);
   const top10 = Number(info?.holders?.distribution_percentage?.top_10);
   const signs = [
     { rule: 'R1', state: historyOk ? (r1 ? 'yes' : 'no') : 'unknown', detail: r1 ?? (historyOk
@@ -63,7 +100,7 @@ export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
       : null) },
     { rule: 'R2', state: r2 ? 'yes' : 'no', detail: { buysH6: latest.buys_h6, sellsH6: latest.sells_h6 } },
     { rule: 'R3', state: Number.isFinite(top10) && top10 <= 100 ? (r3 ? 'yes' : 'no') : 'unknown', detail: Number.isFinite(top10) && top10 <= 100 ? { top10Pct: top10 } : null },
-    { rule: 'R4', state: info && Object.keys(info).length ? (r4 ? 'yes' : 'no') : 'unknown', detail: r4 ?? { mint: false, freeze: false } },
+    { rule: 'R4', state: chain || (info && Object.keys(info).length) ? (r4 ? 'yes' : 'no') : 'unknown', detail: r4 ?? { mint: false, freeze: false }, onChain: Boolean(chain) },
   ];
   return {
     token,
@@ -74,6 +111,8 @@ export async function checkToken({ client, db, cfg, token, now = Date.now() }) {
     large: isLarge(latest, r),
     tooSmall: !(latest.liquidity_usd >= (r.min_liquidity_at_warning_usd ?? 0)),
     signs,
+    honeypot: info?.is_honeypot ?? null,
+    chain,
     fired: signs.filter((s) => s.state === 'yes').length,
     warnings: sealedWarnings(db, token),
     checkedAt: now,
