@@ -34,7 +34,7 @@ People who hold small Solana tokens for more than a few hours: for a day, a week
 |---|---|
 | Money is leaving the pool (R1) | liquidity fell 30% or more in 6 hours while the price fell less than 30% |
 | More sellers than buyers (R2) | at least 30 trades in 6 hours and sells are 2× buys or more |
-| A few wallets own most of it (R3) | the top 10 holders own 50% or more of the supply |
+| A few wallets own most of it (R3) | the top 10 wallets own 50% or more of the supply, not counting pool vaults and other accounts only a program can move |
 | The creator still has the keys (R4) | mint or freeze authority is still active |
 
 A candidate needs two signs, a pool with at least $10,000 in it, a valuation under $20M and less than $1M in the pool. A warning **came true** if, within the window, the pool lost half of its money or more, or the price fell 70% or more. A token that people simply stop trading is marked "trading faded" and does not count. All thresholds live in [`config.json`](config.json).
@@ -63,6 +63,7 @@ What we changed, and did not hide:
 - **9 Dec:** 326 of the first 338 warnings were on pools that were already empty (a few cents left, frozen numbers). The agent now ignores pools under $10,000 and pools whose numbers have stopped moving. Those warnings stay sealed and can be seen in the [full record](https://proof-of-call-production.up.railway.app/api/signals?all=1), but are left out of the score.
 - **10 Dec (rules v2):** warnings fired mostly on large, well-known tokens, and the random pools were picked from any size. Now: small tokens only, a control pool of a similar size, and a fade in trading no longer counts as coming true.
 - **12 Dec:** the AI reviewer sees the 6-hour liquidity and price trend, and its turn-downs are sealed and scored.
+- **12 Dec, holder sign:** an audit of every token where R3 had fired showed that CoinGecko's top-10 share counts pool vaults and other program-held accounts. In 67 of 164 tokens, wallets alone were under 50%: the sign was set off by the pool itself. R3 now counts wallets only (rules v2.1). Who controls each top holder is read from Solana: an address off the ed25519 curve has no private key, so only a program can move it. Grading, pool sizes and the control did not change, so v2 and v2.1 warnings are scored together.
 
 An unsealed check on our own stored snapshots (a replay of the rules over ~5 days, for our own learning, not part of the score) suggests that **sell pressure alone does not predict a drain** (27 pairs: 3.7% for warned pools and 3.7% for random ones), while **money leaving the pool looks more promising** (too few cases to tell yet). Large pools almost never collapse within a day (under 1%), so the long tail is where a warning matters. The next rules version will lean on the liquidity sign, and will again be sealed in advance before it is judged.
 
@@ -90,6 +91,7 @@ On the site, "Check us" recomputes the hash in your browser, walks the Merkle pa
 | Snapshot liquidity, price, valuation, volume, buys and sells | `/onchain/networks/solana/pools/multi/{addresses}` |
 | Holder concentration, mint and freeze authority | `/onchain/networks/solana/tokens/{address}/info` |
 | Check a token: its pools | `/onchain/networks/solana/tokens/{address}/pools` |
+| Who the top holders are, when the top-10 share passes 50% | `/onchain/networks/solana/tokens/{address}/top_holders` |
 
 The API keeps no liquidity history, so the agent builds its own from snapshots. The key stays on the server, is sent only as a request header and is never logged. Every page with market data carries "Data by Coingecko API".
 

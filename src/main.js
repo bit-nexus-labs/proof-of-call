@@ -78,7 +78,7 @@ async function cycle() {
   reviewer?.resetRun();
   const runId = startRun(db, now);
   try {
-    const r = await runCycle({ client, db, cfg, now, review: reviewer?.review });
+    const r = await runCycle({ client, db, cfg, now, review: reviewer?.review, rpc });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
     console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}`);
     if (r.funnel) console.log(`funnel: ${fmt(r.funnel.kinds)} | signs fired: ${fmt(r.funnel.fired) || 'none'}`);
@@ -154,7 +154,7 @@ function route(req, res) {
   if (p === '/api/check') return void checkRoute(req, res, url.searchParams.get('token')?.trim());
   if (p === '/api/status') {
     return sendJson(res, 200, {
-      ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.version ?? null), reviews: reviewStats(db),
+      ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.scored_family ?? cfg.rules.version ?? null), reviews: reviewStats(db),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });
@@ -166,13 +166,13 @@ function route(req, res) {
     // since they are part of the sealed record.
     const all = url.searchParams.get('all') === '1';
     const minLiquidity = all ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
-    const rulesVersion = all ? null : (cfg.rules.version ?? null);
+    const rulesVersion = all ? null : (cfg.rules.scored_family ?? cfg.rules.version ?? null);
     return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity, rulesVersion }));
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);
   if (one) {
     const d = signalDetail(db, Number(one[1]));
-    return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0, rulesVersion: cfg.rules.version ?? null }) : sendJson(res, 404, { error: 'not found' });
+    return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0, rulesVersion: cfg.rules.scored_family ?? cfg.rules.version ?? null }) : sendJson(res, 404, { error: 'not found' });
   }
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
   // Unsealed replay of the rules over stored snapshots, for checking the rules only; not linked

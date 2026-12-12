@@ -57,3 +57,12 @@ test('sealed records keep their old shape when a field added later is empty', as
   assert.equal('rules_version' in a, false);
   assert.equal(b.rules_version, 'v2');
 });
+
+test('warnings sealed as v2.1 are listed and scored with the v2 family, older ones are not', async () => {
+  const { insertSignal } = await import('../src/db.js');
+  const { listSignals } = await import('../src/queries.js');
+  const db = openDb(':memory:');
+  const base = { pool: 'p', token: 't', detectedAt: 1, rules: [], reviewer: 'x', baseLiquidity: 50000, basePrice: 1, baseVolume24: 1, state: 'monitoring' };
+  for (const v of ['v2', 'v2.1', 'v20', null]) insertSignal(db, { ...base, rulesVersion: v });
+  assert.deepEqual(listSignals(db, { rulesVersion: 'v2' }).map((s) => s.rules_version).sort(), ['v2', 'v2.1']);
+});

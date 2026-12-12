@@ -33,8 +33,8 @@ test('check reads the deepest pool and runs the signs live', async () => {
   const r = await checkToken({ client, db, cfg, token: TOKEN, now: 100 * H });
   assert.equal(r.pool.address, 'deep');
   const by = Object.fromEntries(r.signs.map((s) => [s.rule, s.state]));
-  assert.deepEqual(by, { R1: 'unknown', R2: 'yes', R3: 'yes', R4: 'yes' });
-  assert.equal(r.fired, 3);
+  assert.deepEqual(by, { R1: 'unknown', R2: 'yes', R3: 'unknown', R4: 'yes' }, 'without Solana the holders cannot be sorted');
+  assert.equal(r.fired, 2);
   assert.equal(r.large, false);
 });
 

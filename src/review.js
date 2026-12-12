@@ -32,7 +32,7 @@ export function candidateFacts(c) {
   const rules = c.rules.map((r) => {
     if (r.rule === 'R1') return { rule: r.rule, label: r.label, liquidity_fell_6h: pct(-r.liquidityChange), price_change_6h: pct(r.priceChange) };
     if (r.rule === 'R2') return { rule: r.rule, label: r.label, buys_6h: r.buysH6, sells_6h: r.sellsH6 };
-    if (r.rule === 'R3') return { rule: r.rule, label: r.label, top10_holders_pct: `${Number(r.top10Pct).toFixed(1)}%` };
+    if (r.rule === 'R3') return { rule: r.rule, label: r.label, top10_holders_pct: `${Number(r.top10Pct).toFixed(1)}%`, ...(r.allHoldersPct != null ? { top10_including_pool_accounts_pct: `${Number(r.allHoldersPct).toFixed(1)}%`, note: 'pool vaults and other program accounts are left out of top10_holders_pct' } : {}) };
     if (r.rule === 'R4') return { rule: r.rule, label: r.label, mint_authority_active: r.mint, freeze_authority_active: r.freeze };
     return { rule: r.rule, label: r.label };
   });
@@ -61,7 +61,7 @@ export function fallbackReason(c) {
   return f.rules.map((r) => {
     if (r.rule === 'R1') return `Liquidity fell ${r.liquidity_fell_6h} in 6h while the price changed ${r.price_change_6h}.`;
     if (r.rule === 'R2') return `${r.sells_6h} sells vs ${r.buys_6h} buys in 6h.`;
-    if (r.rule === 'R3') return `Top 10 holders own ${r.top10_holders_pct}.`;
+    if (r.rule === 'R3') return `Top 10 ${r.top10_including_pool_accounts_pct ? 'wallets' : 'holders'} own ${r.top10_holders_pct}.`;
     if (r.rule === 'R4') return 'Mint or freeze authority is still active.';
     return r.label;
   }).join(' ');

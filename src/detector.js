@@ -6,17 +6,27 @@ import {
   hasOpenSignal, hasOpenDecline, insertSignal, saveReview, recentVeto, snapshotsBetween, markPoolHealth,
 } from './db.js';
 import { candidateFacts } from './review.js';
+import { walletShare } from './holders.js';
 import { recordSignal } from './events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
-export async function tokenInfo(client, db, cfg, token, now) {
+export async function tokenInfo(client, db, cfg, token, now, rpc = null) {
   const fresh = cachedTokenInfo(db, token, now - cfg.rules.token_info_cache_hours * HOUR_MS);
-  if (fresh) return fresh;
-  const body = await client.get(`/onchain/networks/${cfg.network}/tokens/${token}/info`);
-  const info = body?.data?.attributes ?? {};
-  saveTokenInfo(db, token, info, now);
+  const info = fresh ?? (await client.get(`/onchain/networks/${cfg.network}/tokens/${token}/info`))?.data?.attributes ?? {};
+  // Only when the overall share passes the line is it worth asking who the top holders are.
+  const all = Number(info?.holders?.distribution_percentage?.top_10);
+  const needsWallets = Number.isFinite(all) && all <= 100 && all >= cfg.rules.top10_pct && info.wallet_top10_pct == null;
+  if (needsWallets) {
+    const w = await walletShare({ client, rpc, cfg, token });
+    if (w) info.wallet_top10_pct = Math.round(w.walletTop10 * 100) / 100;
+  }
+  if (!fresh || needsWallets) saveTokenInfo(db, token, info, fresh ? cachedFetchedAt(db, token) : now);
   return info;
+}
+
+function cachedFetchedAt(db, token) {
+  return db.prepare('SELECT fetched_at FROM token_info WHERE token = ?').get(token)?.fetched_at;
 }
 
 function baseline(snap) {
@@ -75,7 +85,7 @@ async function evaluatePool(ctx, pool) {
   if (hasOpenSignal(db, pool)) return { kind: 'open' };
   const token = poolRow(db, pool)?.base_token;
   // Token facts that can't be fetched right now count as no token signs, not a failed cycle.
-  const info = token ? await tokenInfo(client, db, cfg, token, now).catch(() => null) : null;
+  const info = token ? await tokenInfo(client, db, cfg, token, now, ctx.rpc).catch(() => null) : null;
   const fired = info ? [...market, ...tokenRules(info, cfg.rules)] : market;
   if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
   return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, rules: fired };
@@ -93,8 +103,8 @@ export function funnel(results) {
   return { kinds, fired };
 }
 
-export async function detect({ client, db, cfg, now, pools, review, random = Math.random }) {
-  const ctx = { client, db, cfg, now };
+export async function detect({ client, db, cfg, now, pools, review, rpc = null, random = Math.random }) {
+  const ctx = { client, db, cfg, now, rpc };
   const results = [];
   for (const pool of pools) results.push({ pool, ...(await evaluatePool(ctx, pool)) });
   for (const r of results) {

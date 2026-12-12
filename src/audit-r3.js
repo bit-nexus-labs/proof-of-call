@@ -1,58 +1,9 @@
-// One-off check of sign R3 (top 10 holders own most of the supply): how much of that share sits in
-// accounts that no person controls — pool vaults, bonding curves, lockers — rather than in wallets.
-//
-// For every token whose stored info has a top-10 share at or above the R3 threshold, it fetches the
-// top holders from Coingecko and asks Solana who controls each one. An address that is not on the
-// ed25519 curve has no private key, so only a program can move what it holds. Unsealed, not scored.
+// One-off check of sign R3 (top 10 holders own most of the supply): how much of the share Coingecko
+// reports sits in accounts that no person controls — pool vaults, bonding curves, lockers — rather
+// than in wallets. Unsealed, not scored.
 
-import { decode } from './base58.js';
-
-const P = 2n ** 255n - 19n;
-const D = (-121665n * inv(121666n)) % P;
-const SQRT_M1 = pow(2n, (P - 1n) / 4n);
-const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PeYjm1G1qG1kDwEz']);
-
-function pow(b, e) {
-  let r = 1n;
-  b %= P;
-  while (e > 0n) {
-    if (e & 1n) r = (r * b) % P;
-    b = (b * b) % P;
-    e >>= 1n;
-  }
-  return r;
-}
-function inv(x) { return pow(((x % P) + P) % P, P - 2n); }
-const mod = (x) => ((x % P) + P) % P;
-
-// True if the 32-byte address is a valid ed25519 public key, i.e. someone can hold its private key.
-export function onCurve(address) {
-  let bytes;
-  try { bytes = decode(address); } catch { return false; }
-  if (bytes.length !== 32) return false;
-  let y = 0n;
-  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? bytes[i] & 0x7f : bytes[i]);
-  if (y >= P) return false;
-  const u = mod(y * y - 1n);
-  const v = mod(D * y * y + 1n);
-  let x = mod(u * pow(v, 3n) * pow(u * pow(v, 7n), (P - 5n) / 8n));
-  const vx2 = mod(v * x * x);
-  if (vx2 === u) return true;
-  if (vx2 === mod(-u)) { x = mod(x * SQRT_M1); return true; }
-  return false;
-}
-
-// Who controls each holder address. Coingecko may list a wallet or a token account; for a token
-// account the controller is the account's owner field.
-async function controllers(rpc, addresses) {
-  const r = await rpc('getMultipleAccounts', [addresses, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
-  return addresses.map((a, i) => {
-    const acc = r?.value?.[i];
-    const parsedOwner = TOKEN_PROGRAMS.has(acc?.owner) ? acc?.data?.parsed?.info?.owner : null;
-    const controller = parsedOwner || a;
-    return { address: a, controller, viaTokenAccount: Boolean(parsedOwner), program: acc?.owner ?? null, person: onCurve(controller) };
-  });
-}
+import { walletShare } from './holders.js';
+export { onCurve } from './holders.js';
 
 export function tokensToAudit(db, threshold) {
   const rows = db.prepare('SELECT token, json FROM token_info').all();
@@ -72,22 +23,9 @@ export async function auditR3({ db, client, rpc, cfg, maxTokens = 400, log = () 
   const tokens = tokensToAudit(db, threshold).slice(0, maxTokens);
   const rows = [];
   for (const [n, t] of tokens.entries()) {
-    try {
-      const body = await client.get(`/onchain/networks/${cfg.network}/tokens/${t.token}/top_holders?holders=20`);
-      const holders = (body?.data?.attributes?.holders ?? []).slice(0, 20);
-      if (!holders.length) { rows.push({ ...t, error: 'no holders' }); continue; }
-      const ctl = await controllers(rpc, holders.map((h) => h.address));
-      const pct = (h) => Number(h.percentage) || 0;
-      const top10 = holders.slice(0, 10).reduce((s, h) => s + pct(h), 0);
-      const programInTop10 = holders.slice(0, 10).reduce((s, h, i) => s + (ctl[i].person ? 0 : pct(h)), 0);
-      const people = holders.map((h, i) => ({ h, c: ctl[i] })).filter((x) => x.c.person);
-      const peopleTop10 = people.slice(0, 10).reduce((s, x) => s + pct(x.h), 0);
-      const biggest = holders.map((h, i) => ({ pct: pct(h), label: h.label ?? null, person: ctl[i].person, program: ctl[i].program }))
-        .filter((x) => !x.person).slice(0, 3);
-      rows.push({ ...t, top10Now: top10, programShareInTop10: programInTop10, peopleTop10, programHolders: holders.length - people.length, biggestProgramHolders: biggest });
-    } catch (e) {
-      rows.push({ ...t, error: String(e.message).slice(0, 120) });
-    }
+    const w = await walletShare({ client, rpc, cfg, token: t.token });
+    if (!w) rows.push({ ...t, error: 'holders or chain not readable' });
+    else rows.push({ ...t, top10Now: w.top10, programShareInTop10: w.programInTop10, peopleTop10: w.walletTop10, programHolders: w.programHolders, biggestProgramHolders: w.biggest });
     if ((n + 1) % 25 === 0) log(`r3 audit: ${n + 1}/${tokens.length}`);
   }
   return summarize(rows, threshold);

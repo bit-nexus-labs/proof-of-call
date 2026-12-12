@@ -35,8 +35,9 @@ test('R2 needs enough trades and a 2x sell skew', () => {
 });
 
 test('token rules read real token info (concentration and open authorities)', () => {
-  const fired = tokenRules(info, cfg.rules).map((x) => x.rule);
-  assert.deepEqual(fired, ['R3', 'R4']);
+  assert.deepEqual(tokenRules(info, cfg.rules).map((x) => x.rule), ['R4'], 'no wallet share known: R3 is not judged');
+  assert.deepEqual(tokenRules({ ...info, wallet_top10_pct: 61 }, cfg.rules).map((x) => x.rule), ['R3', 'R4']);
+  assert.deepEqual(tokenRules({ ...info, wallet_top10_pct: 22 }, cfg.rules).map((x) => x.rule), ['R4'], 'the rest sits in pool accounts');
 });
 
 function seed(db, now) {
@@ -204,7 +205,9 @@ test('a top-10 share above 100% is treated as a data error, not a danger sign', 
   const { holdersConcentrated } = await import('../src/rules.js');
   const r = cfg.rules;
   assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '105.0' } } }, r), null);
-  assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '76.0' } } }, r).rule, 'R3');
+  assert.equal(holdersConcentrated({ holders: { distribution_percentage: { top_10: '105.0' } }, wallet_top10_pct: 80 }, r), null);
+  const fired = holdersConcentrated({ holders: { distribution_percentage: { top_10: '76.0' } }, wallet_top10_pct: 58.2 }, r);
+  assert.deepEqual([fired.rule, fired.top10Pct, fired.allHoldersPct], ['R3', 58.2, 76]);
 });
 
 test('a candidate the AI turns down is sealed and graded, but is not a warning', async () => {

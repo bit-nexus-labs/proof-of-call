@@ -20,11 +20,15 @@ export function sellersDominate(latest, r) {
   return { rule: 'R2', label: 'Sells outnumber buys', buysH6: buys, sellsH6: sells };
 }
 
+// Counts people's wallets only. Coingecko's top-10 share also counts pool vaults and other accounts
+// only a program can move; the agent adds wallet_top10_pct from the top holders and Solana. Without
+// it the token is not judged on this rule. A share above 100% is a data error, not a sign.
 export function holdersConcentrated(info, r) {
-  const top10 = Number(info?.holders?.distribution_percentage?.top_10);
-  // A share above 100% is a data error, not a sign: such a token is not judged on this rule.
-  if (!Number.isFinite(top10) || top10 > 100 || top10 < r.top10_pct) return null;
-  return { rule: 'R3', label: 'Top 10 holders own most of the supply', top10Pct: top10 };
+  const all = Number(info?.holders?.distribution_percentage?.top_10);
+  if (!Number.isFinite(all) || all > 100 || all < r.top10_pct) return null;
+  const wallets = Number(info?.wallet_top10_pct);
+  if (info?.wallet_top10_pct == null || !Number.isFinite(wallets) || wallets < r.top10_pct) return null;
+  return { rule: 'R3', label: 'Top 10 wallets own most of the supply', top10Pct: wallets, allHoldersPct: all };
 }
 
 export function authorityOpen(info) {

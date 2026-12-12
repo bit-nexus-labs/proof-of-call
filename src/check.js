@@ -63,6 +63,17 @@ function sealedWarnings(db, token) {
   `).all(token);
 }
 
+// R3 for the check: yes/no on wallets only; unknown if the share can't be read or the top holders
+// can't be sorted into wallets and program accounts.
+function r3Sign(info, r3, r) {
+  const all = Number(info?.holders?.distribution_percentage?.top_10);
+  if (!Number.isFinite(all) || all > 100) return { rule: 'R3', state: 'unknown', detail: null };
+  if (r3) return { rule: 'R3', state: 'yes', detail: r3 };
+  const wallets = info?.wallet_top10_pct == null ? null : Number(info.wallet_top10_pct);
+  if (all >= r.top10_pct && wallets == null) return { rule: 'R3', state: 'unknown', detail: { allHoldersPct: all } };
+  return { rule: 'R3', state: 'no', detail: { top10Pct: wallets ?? all, allHoldersPct: all } };
+}
+
 export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc = null }) {
   const r = cfg.rules;
   let body;
@@ -83,7 +94,7 @@ export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc
   // The 6-hour comparison needs history, which only exists if the agent has been watching this pool.
   const earlier = snapshotAtOrBefore(db, poolAddress, now - r.lookback_hours * HOUR);
   const historyOk = earlier && earlier.ts >= now - (r.lookback_hours + 2) * HOUR;
-  const info = await tokenInfo(client, db, cfg, token, now);
+  const info = await tokenInfo(client, db, cfg, token, now, rpc);
 
   // The chain is the source of truth for who controls the token; CoinGecko's fields are the fallback.
   const chain = await mintOnChain(rpc, token);
@@ -93,13 +104,12 @@ export async function checkToken({ client, db, cfg, token, now = Date.now(), rpc
   const r4 = chain
     ? (chain.mint || chain.freeze ? { rule: 'R4', label: 'Mint or freeze authority still active', mint: chain.mint, freeze: chain.freeze } : null)
     : authorityOpen(info);
-  const top10 = Number(info?.holders?.distribution_percentage?.top_10);
   const signs = [
     { rule: 'R1', state: historyOk ? (r1 ? 'yes' : 'no') : 'unknown', detail: r1 ?? (historyOk
       ? { liquidityChange: (latest.liquidity_usd - earlier.liquidity_usd) / earlier.liquidity_usd, priceChange: (latest.price_usd - earlier.price_usd) / earlier.price_usd }
       : null) },
     { rule: 'R2', state: r2 ? 'yes' : 'no', detail: { buysH6: latest.buys_h6, sellsH6: latest.sells_h6 } },
-    { rule: 'R3', state: Number.isFinite(top10) && top10 <= 100 ? (r3 ? 'yes' : 'no') : 'unknown', detail: Number.isFinite(top10) && top10 <= 100 ? { top10Pct: top10 } : null },
+    r3Sign(info, r3, r),
     { rule: 'R4', state: chain || (info && Object.keys(info).length) ? (r4 ? 'yes' : 'no') : 'unknown', detail: r4 ?? { mint: false, freeze: false }, onChain: Boolean(chain) },
   ];
   return {

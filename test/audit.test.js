@@ -23,3 +23,27 @@ test('a token fires only because of a pool when wallets alone stay under the lin
   ], 50);
   assert.deepEqual([s.all.firesOnlyBecauseOfPrograms, s.all.firesOnWalletsOnly, s.warned.tokens], [1, 1, 1]);
 });
+
+test('the wallet share leaves out pool accounts, read through token accounts', async () => {
+  const { walletShare } = await import('../src/holders.js');
+  const wallet = () => { const { publicKey } = generateKeyPairSync('ed25519'); return encode(Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url')); };
+  const POOL = '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1';
+  const people = Array.from({ length: 12 }, wallet);
+  // Holder 0 is a token account owned by the pool authority; holder 1 is a token account owned by a person.
+  const holders = [{ address: 'TA_pool', percentage: '40' }, { address: 'TA_person', percentage: '8' },
+    ...people.slice(0, 11).map((a) => ({ address: a, percentage: '3' }))];
+  const client = { async get(p) { assert.match(p, /top_holders\?holders=20$/); return { data: { attributes: { holders } } }; } };
+  const calls = [];
+  const rpc = async (method, [addrs]) => {
+    calls.push(addrs.length);
+    return { value: addrs.map((a) => (a === 'TA_pool' || a === 'TA_person'
+      ? { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { info: { owner: a === 'TA_pool' ? POOL : people[11] } } } }
+      : { owner: '11111111111111111111111111111111', data: ['', 'base64'] })) };
+  };
+  const w = await walletShare({ client, rpc, cfg: { network: 'solana' }, token: 'T' });
+  assert.ok(calls.every((n) => n <= 10), 'at most 10 addresses per request');
+  assert.equal(w.top10, 40 + 8 + 8 * 3);
+  assert.equal(w.programInTop10, 40);
+  assert.equal(w.walletTop10, 8 + 9 * 3);
+  assert.equal(await walletShare({ client, rpc: null, cfg: { network: 'solana' }, token: 'T' }), null);
+});

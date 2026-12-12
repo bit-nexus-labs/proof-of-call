@@ -58,11 +58,11 @@ async function snapshot(client, db, cfg, now, log) {
   return { tracked: addresses.length, written, addresses, failed };
 }
 
-export async function runCycle({ client, db, cfg, now = Date.now(), review, log = console.log }) {
+export async function runCycle({ client, db, cfg, now = Date.now(), review, rpc = null, log = console.log }) {
   const { added: discovered, failed: pagesFailed } = await discover(client, db, cfg, now, log);
   const { tracked, written, addresses, failed: batchesFailed } = await snapshot(client, db, cfg, now, log);
   if (pagesFailed || batchesFailed) log(`cycle partial: ${pagesFailed} discovery pages and ${batchesFailed} snapshot batches skipped`);
-  const found = await detect({ client, db, cfg, now, pools: addresses, review });
+  const found = await detect({ client, db, cfg, now, pools: addresses, review, rpc });
   const graded = gradeAll({ db, cfg, now });
   return { discovered, poolsTracked: tracked, snapshots: written, signals: found.signals, vetoed: found.vetoed, funnel: found.funnel, graded };
 }

@@ -22,8 +22,9 @@
     "retries": 3
   },
   "rules": {
-    "version": "v2",
-    "_about_version": "v2 from 10 Dec 2026: small tokens only, a control pool of similar size, and a fade in trading no longer counts as a warning coming true. Warnings made under the first rules stay on the sealed record with the grading they were made with, but are not scored.",
+    "version": "v2.1",
+    "scored_family": "v2",
+    "_about_version": "v2 from 10 Dec 2026: small tokens only, a control pool of similar size, and a fade in trading no longer counts as a warning coming true. Warnings made under the first rules stay on the sealed record with the grading they were made with, but are not scored. v2.1 from 12 Dec 2026: the holder sign counts people's wallets only; pool vaults and other accounts only a program can move are left out. Grading, pool sizes and the control are unchanged, so v2 and v2.1 warnings are scored together.",
     "lookback_hours": 6,
     "liquidity_drop": 0.3,
     "max_price_drop_while_draining": 0.3,

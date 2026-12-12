@@ -48,7 +48,7 @@ export function ruleFact(r) {
     return `The pool lost ${Math.abs(r.liquidityChange * 100).toFixed(0)}% of its money in 6 hours, while ${price}.`;
   }
   if (r.rule === 'R2') return `${r.sellsH6} sells against ${r.buysH6} buys in the last 6 hours.`;
-  if (r.rule === 'R3') return `The top 10 wallets hold ${Math.round(r.top10Pct)}% of all tokens.`;
+  if (r.rule === 'R3') return `The top 10 wallets hold ${Math.round(r.top10Pct)}% of all tokens${r.allHoldersPct != null && Math.round(r.allHoldersPct) > Math.round(r.top10Pct) ? ` (${Math.round(r.allHoldersPct)}% counting pool and program accounts, which we leave out)` : ''}.`;
   if (r.rule === 'R4') return `${[r.mint && 'New tokens can still be printed', r.freeze && 'tokens in your wallet can still be frozen'].filter(Boolean).join(', and ')}.`;
   return r.label;
 }
@@ -77,7 +77,7 @@ export function verdictIn(detectedAt) {
 }
 
 // A warning is in the score when it was made under the current rules on a pool that still had money.
-export const counted = (s, min, version = null) => (s.base_liquidity ?? 0) >= min && (!version || s.rules_version === version);
+export const counted = (s, min, version = null) => (s.base_liquidity ?? 0) >= min && (!version || s.rules_version === version || String(s.rules_version ?? '').startsWith(`${version}.`));
 
 // People stopped trading the token. Shown, but not counted as a warning coming true.
 export const fadedNote = (s, long = false) => {
