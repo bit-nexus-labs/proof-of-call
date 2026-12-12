@@ -43,6 +43,17 @@ A candidate needs two signs, a pool with at least $10,000 in it, a valuation und
 
 The rules are simple and fire often. The AI reviewer (Gemini) gets only numbers taken from API calls and must decide whether a trader should be warned. Every number in its explanation is checked against those facts; an explanation with a made-up number is replaced by a plain one built from the facts. When the reviewer says no, that "no" is sealed and graded like a warning, so its judgement gets a public score of its own. If the model is unavailable or busy, the agent falls back to the next model, then to rules only, and marks it on the warning.
 
+## Screenshots
+
+Real data from the live site, 12 Dec 2026.
+
+| | |
+|---|---|
+| ![Home page with the latest sealed warning](docs/screenshots/home.jpg) | ![Score: warned pools against random pools of a similar size](docs/screenshots/score.jpg) |
+| **Home:** the latest sealed warning and the live badge | **Are we right?** Warned pools against random pools of a similar size |
+| ![One warning: its reasons, the AI's note and the 24-hour verdict](docs/screenshots/warning.jpg) | ![Check a token: the four danger signs for any Solana token](docs/screenshots/check-a-token.jpg) |
+| **A warning:** why it was made and what happened next | **Check a token:** the four signs right now, mint read on Solana |
+
 ## Results so far, honestly
 
 The live score is on the site and updates every 15 minutes. At submission the sample is small: the current rules have run since 10 December, and a pair needs a day for its first verdict and a week for the final one. The agent keeps running after the deadline, so the numbers will be larger by the time anyone reads this.
