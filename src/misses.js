@@ -45,7 +45,11 @@ export function firstCollapse(snaps, r, g, horizonHours = 24) {
       const f = snaps[k];
       const hit = (f.liquidity_usd != null && f.liquidity_usd <= s.liquidity_usd * (1 - g.liquidity_drop))
         || (f.price_usd != null && f.price_usd <= s.price_usd * (1 - g.price_drop));
-      if (hit) {
+      // A collapse must still be there at the next snapshot; a single odd reading is not one.
+      const next = snaps[k + 1];
+      const stays = next && next.ts <= f.ts + 2 * HOUR
+        && ((next.liquidity_usd <= s.liquidity_usd * (1 - g.liquidity_drop)) || (next.price_usd <= s.price_usd * (1 - g.price_drop)));
+      if (hit && stays) {
         if (!best || f.ts < snaps[best.at].ts) best = { at: k, from: i };
         break;
       }
@@ -67,7 +71,10 @@ export function misses(db, cfg, { horizonHours = 24, freshMinutes = 20, limit = 
   // Every hourly moment of every pool, to see how often each sign is followed by a collapse.
   const after = { base: [0, 0], R1: [0, 0], R2: [0, 0], 'R1 or R2': [0, 0], crash: [0, 0] };
   for (const p of pools) {
-    const snaps = db.prepare(`SELECT ${COLS} FROM snapshots WHERE pool = ? ORDER BY ts`).all(p.address);
+    // A reading of exactly zero money or price is a gap in the data (it shows up even while the
+    // price rises), not a collapse; such readings are left out.
+    const snaps = db.prepare(`SELECT ${COLS} FROM snapshots WHERE pool = ? ORDER BY ts`).all(p.address)
+      .filter((s) => s.liquidity_usd > 0 && s.price_usd > 0);
     if (snaps.length < 4) continue;
     let lastHour = -1;
     for (let i = 0; i < snaps.length; i++) {
@@ -78,8 +85,8 @@ export function misses(db, cfg, { horizonHours = 24, freshMinutes = 20, limit = 
       const end = atOrBefore(snaps, s.ts + horizonHours * HOUR);
       if (end <= i || snaps[end].ts < s.ts + (horizonHours - 4) * HOUR) continue;
       const future = snaps.slice(i + 1, end + 1);
-      const hit = future.some((f) => (f.liquidity_usd != null && f.liquidity_usd <= s.liquidity_usd * (1 - g.liquidity_drop))
-        || (f.price_usd != null && f.price_usd <= s.price_usd * (1 - g.price_drop)));
+      const low = (f) => f.liquidity_usd <= s.liquidity_usd * (1 - g.liquidity_drop) || f.price_usd <= s.price_usd * (1 - g.price_drop);
+      const hit = future.some((f, k) => low(f) && future[k + 1] && low(future[k + 1]));
       const j = atOrBefore(snaps, s.ts - r.lookback_hours * HOUR);
       const earlier = j >= 0 ? snaps[j] : null;
       const fired = new Set(marketRules(s, earlier, r).map((m) => m.rule));
@@ -126,19 +133,31 @@ export function misses(db, cfg, { horizonHours = 24, freshMinutes = 20, limit = 
   }
   rows.sort((a, b) => b.collapsedAt - a.collapsedAt);
   const n = rows.length;
-  const count = (f) => rows.filter(f).length;
+  // The signs compare with 6 hours earlier, so only pools watched that long before the collapse
+  // could have shown them at all.
+  const judgeable = rows.filter((x) => x.watchedHoursBefore >= r.lookback_hours);
+  const countIn = (list, f) => list.filter(f).length;
+  const count = (f) => countIn(rows, f);
+  const signCounts = (list) => ({
+    R1: countIn(list, (x) => x.hoursOfWarning.R1 !== null),
+    R2: countIn(list, (x) => x.hoursOfWarning.R2 !== null),
+    'R1 or R2': countIn(list, (x) => x.hoursOfWarning.R1 !== null || x.hoursOfWarning.R2 !== null),
+    crashUnderWay: countIn(list, (x) => x.hoursOfWarning.crashUnderWay !== null),
+    none: countIn(list, (x) => x.hoursOfWarning.R1 === null && x.hoursOfWarning.R2 === null && x.hoursOfWarning.crashUnderWay === null),
+  });
   const watched = rows.filter((x) => x.minutesSincePreviousSnapshot !== null && x.minutesSincePreviousSnapshot <= freshMinutes);
   const rate = ([total, hits]) => ({ moments: total, collapsedWithin24h: hits, rate: total ? Number((hits / total).toFixed(3)) : null });
   return {
     note: 'After the fact, over stored snapshots. Not sealed, not part of the score.',
     collapses: n,
     seenAsItHappened: watched.length,
-    hadSignBefore: {
-      R1: count((x) => x.hoursOfWarning.R1 !== null),
-      R2: count((x) => x.hoursOfWarning.R2 !== null),
-      'R1 or R2': count((x) => x.hoursOfWarning.R1 !== null || x.hoursOfWarning.R2 !== null),
-      crashUnderWay: count((x) => x.hoursOfWarning.crashUnderWay !== null),
-      none: count((x) => x.hoursOfWarning.R1 === null && x.hoursOfWarning.R2 === null && x.hoursOfWarning.crashUnderWay === null),
+    hadSignBefore: signCounts(rows),
+    watchedAtLeast6hBefore: judgeable.length,
+    hadSignBeforeAmongWatched6h: signCounts(judgeable),
+    inOurRecordAmongWatched6h: {
+      asWarning: countIn(judgeable, (x) => x.inOurRecord.some((y) => y.as === 'warning')),
+      asRandomPool: countIn(judgeable, (x) => x.inOurRecord.some((y) => y.as === 'random pool')),
+      notAtAll: countIn(judgeable, (x) => !x.inOurRecord.length),
     },
     inOurRecord: {
       asWarning: count((x) => x.inOurRecord.some((y) => y.as === 'warning')),
@@ -147,6 +166,6 @@ export function misses(db, cfg, { horizonHours = 24, freshMinutes = 20, limit = 
       notAtAll: count((x) => !x.inOurRecord.length),
     },
     howOftenASignIsFollowedByACollapse: Object.fromEntries(Object.entries(after).map(([k, v]) => [k, rate(v)])),
-    latest: rows.slice(0, limit),
+    latestWatched6h: judgeable.slice(0, limit),
   };
 }

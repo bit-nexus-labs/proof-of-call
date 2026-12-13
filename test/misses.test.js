@@ -9,9 +9,11 @@ const H = 3600e3;
 const snap = (ts, liq, price, extra = {}) => ({ ts, liquidity_usd: liq, price_usd: price, fdv_usd: 1e6, volume_h24: 1000, buys_h6: 10, sells_h6: 10, ...extra });
 
 test('a collapse is found from a moment inside the universe', () => {
-  const s = [snap(0, 50000, 1), snap(H, 48000, 1), snap(2 * H, 20000, 0.9)];
+  const s = [snap(0, 50000, 1), snap(H, 48000, 1), snap(2 * H, 20000, 0.9), snap(3 * H, 19000, 0.9)];
   const c = firstCollapse(s, cfg.rules, cfg.grading);
   assert.deepEqual([c.from, c.at], [0, 2]);
+  const blip = [snap(0, 50000, 1), snap(H, 20000, 1), snap(2 * H, 49000, 1), snap(3 * H, 50000, 1)];
+  assert.equal(firstCollapse(blip, cfg.rules, cfg.grading), null, 'one odd reading is not a collapse');
   assert.equal(firstCollapse([snap(0, 5000, 1), snap(H, 1000, 0.1)], cfg.rules, cfg.grading), null, 'already empty: not in the universe');
 });
 
@@ -31,6 +33,6 @@ test('misses lists a collapse the agent never warned about, with the signs befor
   const m = misses(db, cfg);
   assert.equal(m.collapses, 1);
   assert.equal(m.inOurRecord.notAtAll, 1);
-  assert.equal(m.latest[0].name, 'X / SOL');
-  assert.ok(m.latest[0].hoursOfWarning.crashUnderWay !== null, 'money and price falling together showed before the end');
+  assert.equal(m.latestWatched6h[0].name, 'X / SOL');
+  assert.ok(m.latestWatched6h[0].hoursOfWarning.crashUnderWay !== null, 'money and price falling together showed before the end');
 });
