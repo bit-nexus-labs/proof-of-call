@@ -72,14 +72,24 @@
     "min_ms_between_calls": 4000,
     "veto_hours": 6
   },
-  "experiment": {
-    "enabled": true,
-    "version": "x1",
-    "_about": "Experiment from 13 Dec 2026: young pools (watched for less than young_hours), whose 6-hour signs cannot fire yet. Two signs compared with an hour earlier: Y1 money leaving while the price holds, Y2 a crash under way (money and price both down). One sign is enough. Same pool range, same grading and a random young pool of a similar size; scored on its own, never in the main score. Sealed on Solana before its first warning.",
-    "young_hours": 6,
-    "lookback_hours": 1,
-    "liquidity_drop": 0.3,
-    "max_price_drop_while_draining": 0.3,
-    "crash_drop": 0.3
-  }
+  "experiments": [
+    {
+      "enabled": true,
+      "version": "x1",
+      "_about": "Experiment from 13 Dec 2026: young pools (watched for less than young_hours), whose 6-hour signs cannot fire yet. Two signs compared with an hour earlier: Y1 money leaving while the price holds, Y2 a crash under way (money and price both down). One sign is enough. Same pool range, same grading and a random young pool of a similar size; scored on its own, never in the main score. Sealed on Solana before its first warning.",
+      "young_hours": 6,
+      "lookback_hours": 1,
+      "liquidity_drop": 0.3,
+      "max_price_drop_while_draining": 0.3,
+      "crash_drop": 0.3
+    },
+    {
+      "version": "x2",
+      "kind": "liquidity-only",
+      "enabled": true,
+      "_about": "Experiment from 13 Dec 2026: the liquidity sign alone. Same pools as the main rules (watched for at least 6 hours), but a warning needs only R1 (money leaving the pool while the price holds, over 6 hours); sell pressure (R2) and the token signs are not used, and there is no AI review. Same grading and a random pool of a similar size; scored on its own, never in the main score. Sealed on Solana before its first warning.",
+      "liquidity_drop": 0.3,
+      "max_price_drop_while_draining": 0.3
+    }
+  ]
 }

@@ -82,7 +82,7 @@ async function cycle() {
   try {
     const r = await runCycle({ client, db, cfg, now, review: reviewer?.review, rpc });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
-    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}${r.young ? ` young: judged=${r.young.judged} warned=${r.young.signals}` : ''}`);
+    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}${r.young ? ` young: judged=${r.young.judged} warned=${r.young.signals}` : ''}${r.r1only ? ` r1only: judged=${r.r1only.judged} warned=${r.r1only.signals}` : ''}`);
     if (r.funnel) console.log(`funnel: ${fmt(r.funnel.kinds)} | signs fired: ${fmt(r.funnel.fired) || 'none'}`);
   } catch (err) {
     finishRun(db, runId, {
@@ -118,13 +118,13 @@ function sendStatic(res, file) {
 const auditState = { running: false, result: null, at: 0 };
 let replayCache = null;
 
-// The young-pools experiment: its rules, when they were sealed, and its own score.
+// The experiments: their rules, when they were sealed, and their own scores.
 function experimentStatus(db, cfg) {
-  const x = cfg.experiment;
-  if (!x?.enabled) return null;
-  const sealed = rulesEvent(db, x.version);
-  return { version: x.version, about: x._about ?? null, rules: x, sealedAt: sealed?.created_at ?? null, rulesEventId: sealed?.id ?? null,
-    accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, x.version) };
+  return (cfg.experiments ?? []).filter((x) => x.enabled).map((x) => {
+    const sealed = rulesEvent(db, x.version);
+    return { version: x.version, kind: x.kind ?? 'young', about: x._about ?? null, rules: x, sealedAt: sealed?.created_at ?? null,
+      rulesEventId: sealed?.id ?? null, accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, x.version) };
+  });
 }
 let missesCache = null;
 
@@ -167,7 +167,7 @@ function route(req, res) {
   if (p === '/api/status') {
     return sendJson(res, 200, {
       ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.scored_family ?? cfg.rules.version ?? null), reviews: reviewStats(db),
-      experiment: experimentStatus(db, cfg),
+      experiments: experimentStatus(db, cfg),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });

@@ -1,3 +1,4 @@
+import { detectR1Only } from './r1only.js';
 import { detectYoung } from './young.js';
 // One collection cycle: discover pools, then snapshot every tracked pool.
 
@@ -65,6 +66,7 @@ export async function runCycle({ client, db, cfg, now = Date.now(), review, rpc 
   if (pagesFailed || batchesFailed) log(`cycle partial: ${pagesFailed} discovery pages and ${batchesFailed} snapshot batches skipped`);
   const found = await detect({ client, db, cfg, now, pools: addresses, review, rpc });
   const young = detectYoung({ db, cfg, now, eligible: found.eligible ?? [] });
+  const r1only = detectR1Only({ db, cfg, now, eligible: found.eligible ?? [] });
   const graded = gradeAll({ db, cfg, now });
-  return { discovered, poolsTracked: tracked, snapshots: written, signals: found.signals, vetoed: found.vetoed, funnel: found.funnel, young, graded };
+  return { discovered, poolsTracked: tracked, snapshots: written, signals: found.signals, vetoed: found.vetoed, funnel: found.funnel, young, r1only, graded };
 }

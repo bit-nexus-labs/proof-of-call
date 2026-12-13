@@ -7,7 +7,7 @@ import { accuracy } from '../src/grader.js';
 
 const cfg = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
 const H = 3600e3;
-const x = cfg.experiment;
+const x = cfg.experiments.find((e) => e.young_hours != null);
 
 test('the two young-pool signs', () => {
   const s = (l, p) => ({ liquidity_usd: l, price_usd: p });
@@ -39,7 +39,8 @@ test('young pools get warned and paired, old ones are left to the main rules', (
   const sealed = db.prepare("SELECT id FROM events WHERE kind = 'rules'").all();
   assert.equal(sealed.length, 1, 'the rules are sealed before the first warning');
   assert.ok(sealed[0].id < db.prepare("SELECT MIN(id) AS id FROM events WHERE kind = 'signal'").get().id);
-  assert.equal(hasOpenSignal(db, 'young-bad', 'experiment'), true);
+  assert.equal(hasOpenSignal(db, 'young-bad', 'x1'), true);
+  assert.equal(hasOpenSignal(db, 'young-bad', 'x2'), false, 'experiments never block each other');
   assert.equal(hasOpenSignal(db, 'young-bad'), false, 'the experiment never blocks the main rules');
   assert.equal(detectYoung({ db, cfg, now, eligible, random: () => 0 }).signals, 0, 'no second warning while one is open');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'rules'").get().n, 1, 'rules sealed once');

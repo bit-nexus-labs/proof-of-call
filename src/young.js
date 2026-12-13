@@ -56,23 +56,23 @@ function judge(db, e, now, x) {
 }
 
 export function detectYoung({ db, cfg, now, eligible, random = Math.random }) {
-  const x = cfg.experiment;
+  const x = (cfg.experiments ?? []).find((e) => e.young_hours != null);
   if (!x?.enabled) return { signals: 0, judged: 0 };
   // The rules go into the sealed record before the first warning made under them.
   if (!rulesEvent(db, x.version)) recordRules(db, x.version, x, now);
   const judged = eligible.map((e) => judge(db, e, now, x)).filter(Boolean);
-  const quiet = judged.filter((e) => !fired(e.states).length && !hasOpenSignal(db, e.pool, 'experiment'));
+  const quiet = judged.filter((e) => !fired(e.states).length && !hasOpenSignal(db, e.pool, x.version));
   let signals = 0;
   for (const c of judged) {
     const rules = fired(c.states);
-    if (!rules.length || hasOpenSignal(db, c.pool, 'experiment')) continue;
+    if (!rules.length || hasOpenSignal(db, c.pool, x.version)) continue;
     const id = insertSignal(db, {
       pool: c.pool, token: poolRow(db, c.pool)?.base_token, detectedAt: now, rules, signs: c.states,
       reason: reason(rules), reviewer: 'rules', rulesVersion: x.version, ...baseline(c.latest),
     });
     recordSignal(db, id, now);
     signals++;
-    const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool, 'experiment')), c.latest, cfg.grading.control_match_bands, random);
+    const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool, x.version)), c.latest, cfg.grading.control_match_bands, random);
     if (control) {
       const controlId = insertSignal(db, {
         pool: control.pool, token: poolRow(db, control.pool)?.base_token, isControl: true, pairedWith: id, detectedAt: now,
