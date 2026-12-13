@@ -1,5 +1,6 @@
 import { checkToken, createCheckGuard, isTokenAddress } from './check.js';
 import { replay } from './replay.js';
+import { misses } from './misses.js';
 import http from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -115,6 +116,7 @@ function sendStatic(res, file) {
 // at least min_tick_minutes ago, so extra calls from anyone else cannot burn the API quota.
 const auditState = { running: false, result: null, at: 0 };
 let replayCache = null;
+let missesCache = null;
 
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
 const tickDue = (now) => !running && now - lastRunStartedAt(db) >= TICK_MIN_MS;
@@ -190,6 +192,11 @@ function route(req, res) {
     }
     if (auditState.result && !auditState.running) return sendJson(res, 200, auditState.result);
     return sendJson(res, 202, { running: auditState.running, startedAt: auditState.startedAt, error: auditState.error ?? null });
+  }
+  // Every collapse in the agent's universe, warned about or not, and the signs before it. Unsealed.
+  if (p === '/api/replay/misses') {
+    if (!missesCache || Date.now() - missesCache.at > 3600e3) missesCache = { at: Date.now(), body: misses(db, cfg) };
+    return sendJson(res, 200, missesCache.body);
   }
   if (p === '/api/replay') {
     if (!replayCache || Date.now() - replayCache.at > 3600e3) replayCache = { at: Date.now(), body: replay(db, cfg) };
