@@ -93,6 +93,8 @@ Every warning, control pick, AI turn-down and verdict is an event: a canonical J
 proof-of-call:v1 n=<events> t=<unix time> root=<sha256 hex>
 ```
 
+Only that line goes on-chain: a count, a time and a 32-byte hash. No CoinGecko prices, liquidity or other API data are written to Solana; the records themselves stay on our server, where anyone can fetch them and check them against the hash.
+
 On the site, "Check us" recomputes the hash in your browser, walks the Merkle path to the root and links to the transaction on Solscan. The same data is at `GET /api/proof/{eventId}`. The agent signs with its own wallet, kept on the server; the secret never leaves it.
 
 ## How the CoinGecko API is used
