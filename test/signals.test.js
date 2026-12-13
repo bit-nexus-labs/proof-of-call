@@ -61,6 +61,9 @@ test('detector creates one warning and one paired control', async () => {
   assert.equal(rows[0].pool, 'bad');
   assert.equal(rows[1].is_control, 1);
   assert.equal(rows[1].paired_with, 1);
+  const signs = db.prepare('SELECT signs_json FROM signals ORDER BY id').all().map((x) => JSON.parse(x.signs_json));
+  assert.deepEqual(signs.map((x) => x.map((y) => y.rule)), [['R1', 'R2', 'R3', 'R4'], ['R1', 'R2', 'R3', 'R4']], 'both sides keep all four signs');
+  assert.equal(signs[1].find((y) => y.rule === 'R4').state, 'unknown', 'no token facts without a client');
   const again = await detect({ client: null, db, cfg, now, pools: ['bad'], random: () => 0 });
   assert.equal(again.signals, 0, 'no duplicate warning while one is open');
 });
@@ -233,4 +236,16 @@ test('a candidate the AI turns down is sealed and graded, but is not a warning',
   // A second cycle does not seal the same decline again while it is open.
   await detect({ client: null, db, cfg, now: now + 7 * H, pools: ['bad', 'calm1', 'calm2'], review, random: () => 0 });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM signals WHERE declined = 1').get().n, 1);
+});
+
+test('all four signs are kept as yes, no or not known', async () => {
+  const { signStates } = await import('../src/rules.js');
+  const r = cfg.rules;
+  const crash = signStates(
+    { liquidity_usd: 14852, price_usd: 0.0000577, buys_h6: 40, sells_h6: 120 },
+    { liquidity_usd: 22844, price_usd: 0.000131 }, null, r);
+  assert.deepEqual(crash.map((x) => x.state), ['no', 'yes', 'unknown', 'unknown'], 'price fell too far for R1; token signs not read');
+  const known = signStates({ liquidity_usd: 100, price_usd: 1 }, null,
+    { holders: { distribution_percentage: { top_10: '70' } }, wallet_top10_pct: 64, mint_authority: 'no', freeze_authority: 'no' }, r);
+  assert.deepEqual(known.map((x) => x.state), ['unknown', 'unknown', 'yes', 'no']);
 });

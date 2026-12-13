@@ -111,6 +111,7 @@ export function openDb(dataDir) {
   // 1 = a candidate the AI reviewer turned down. It is sealed and graded like a warning, so the
   // reviewer's own judgement gets a public score too. NULL for warnings and controls.
   try { db.exec('ALTER TABLE signals ADD COLUMN declined INTEGER'); } catch { /* already there */ }
+  try { db.exec('ALTER TABLE signals ADD COLUMN signs_json TEXT'); } catch { /* already there */ }
   return db;
 }
 
@@ -207,10 +208,10 @@ export function hasOpenDecline(db, pool) {
 export function insertSignal(db, s) {
   return Number(db.prepare(`
     INSERT INTO signals (pool, token, is_control, paired_with, detected_at, rules_json, reason, reviewer,
-      base_liquidity, base_price, base_volume24, state, rules_version, declined)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected', ?, ?)
+      base_liquidity, base_price, base_volume24, state, rules_version, declined, signs_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'detected', ?, ?, ?)
   `).run(s.pool, s.token, s.isControl ? 1 : 0, s.pairedWith ?? null, s.detectedAt, JSON.stringify(s.rules),
-    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24, s.rulesVersion ?? null, s.declined ? 1 : null).lastInsertRowid);
+    s.reason ?? null, s.reviewer, s.baseLiquidity, s.basePrice, s.baseVolume24, s.rulesVersion ?? null, s.declined ? 1 : null, s.signs ? JSON.stringify(s.signs) : null).lastInsertRowid);
 }
 
 export function openSignals(db) {

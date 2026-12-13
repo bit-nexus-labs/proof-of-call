@@ -1,6 +1,6 @@
 // Turns fresh snapshots into warnings, each paired with a random control pool of similar size.
 
-import { marketRules, tokenRules } from './rules.js';
+import { marketRules, tokenRules, signStates } from './rules.js';
 import {
   latestSnapshot, snapshotAtOrBefore, poolRow, cachedTokenInfo, saveTokenInfo,
   hasOpenSignal, hasOpenDecline, insertSignal, saveReview, recentVeto, snapshotsBetween, markPoolHealth,
@@ -81,14 +81,14 @@ async function evaluatePool(ctx, pool) {
   if (isLarge(latest, cfg.rules)) return { kind: 'large', pool };
   const earlier = snapshotAtOrBefore(db, pool, now - cfg.rules.lookback_hours * HOUR_MS);
   const market = marketRules(latest, earlier, cfg.rules);
-  if (!market.length) return { kind: 'quiet', latest };
+  if (!market.length) return { kind: 'quiet', latest, earlier };
   if (hasOpenSignal(db, pool)) return { kind: 'open' };
   const token = poolRow(db, pool)?.base_token;
   // Token facts that can't be fetched right now count as no token signs, not a failed cycle.
   const info = token ? await tokenInfo(client, db, cfg, token, now, ctx.rpc).catch(() => null) : null;
   const fired = info ? [...market, ...tokenRules(info, cfg.rules)] : market;
   if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
-  return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, rules: fired };
+  return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, info, rules: fired };
 }
 
 // Where the pools of one cycle dropped out, and which danger signs fired on the ones that got
@@ -126,6 +126,7 @@ export async function detect({ client, db, cfg, now, pools, review, rpc = null, 
       if (verdict.reviewer?.startsWith('ai:') && !hasOpenDecline(db, c.pool)) {
         const declinedId = insertSignal(db, {
           pool: c.pool, token: c.token, detectedAt: now, rules: c.rules, declined: true,
+          signs: signStates(c.latest, c.earlier, c.info, cfg.rules),
           reason: verdict.reason, reviewer: verdict.reviewer, rulesVersion: cfg.rules.version, ...baseline(c.latest),
         });
         recordSignal(db, declinedId, now);
@@ -133,16 +134,19 @@ export async function detect({ client, db, cfg, now, pools, review, rpc = null, 
       continue;
     }
     const id = insertSignal(db, {
-      pool: c.pool, token: c.token, detectedAt: now, rules: c.rules,
+      pool: c.pool, token: c.token, detectedAt: now, rules: c.rules, signs: signStates(c.latest, c.earlier, c.info, cfg.rules),
       reason: verdict.reason, reviewer: verdict.reviewer, rulesVersion: cfg.rules.version, ...baseline(c.latest),
     });
     created.push(id);
     recordSignal(db, id, now);
     const control = pickControl(quiet.filter((q) => !hasOpenSignal(db, q.pool)), c.latest, cfg.grading.control_match_bands, random);
     if (control) {
+      // The random pool's signs are read the same way, so a collapse we missed shows which signs it had.
+      const controlToken = poolRow(db, control.pool)?.base_token;
+      const controlInfo = controlToken ? await tokenInfo(client, db, cfg, controlToken, now, rpc).catch(() => null) : null;
       const controlId = insertSignal(db, {
-        pool: control.pool, token: poolRow(db, control.pool)?.base_token, isControl: true, pairedWith: id,
-        detectedAt: now, rules: [], reviewer: 'control', rulesVersion: cfg.rules.version, ...baseline(control.latest),
+        pool: control.pool, token: controlToken, isControl: true, pairedWith: id,
+        detectedAt: now, rules: [], signs: signStates(control.latest, control.earlier, controlInfo, cfg.rules), reviewer: 'control', rulesVersion: cfg.rules.version, ...baseline(control.latest),
       });
       recordSignal(db, controlId, now);
     }

@@ -1,3 +1,5 @@
+import { signStates } from './rules.js';
+import { snapshotAtOrBefore } from './db.js';
 // Read-only queries for the web pages.
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -13,8 +15,9 @@ function signalEvents(db, signalId) {
 function shape(row) {
   if (!row) return null;
   const rules = JSON.parse(row.rules_json || '[]');
-  const { rules_json: _r, ...rest } = row;
-  return { ...rest, rules };
+  const signs = row.signs_json ? JSON.parse(row.signs_json) : null;
+  const { rules_json: _r, signs_json: _s, ...rest } = row;
+  return { ...rest, rules, signs };
 }
 
 export function listSignals(db, { limit = 50, offset = 0, minLiquidity = 0, rulesVersion = null } = {}) {
@@ -40,7 +43,16 @@ export function listSignals(db, { limit = 50, offset = 0, minLiquidity = 0, rule
   });
 }
 
-export function signalDetail(db, id) {
+// Records sealed before every sign was kept: the market signs worked out later from the same
+// snapshots the agent had at that moment; token signs are unknown.
+function withSigns(db, s, r) {
+  if (!s || s.signs || !r) return s;
+  const latest = snapshotAtOrBefore(db, s.pool, s.detected_at);
+  const earlier = snapshotAtOrBefore(db, s.pool, s.detected_at - r.lookback_hours * HOUR_MS);
+  return { ...s, signs: signStates(latest, earlier, null, r), signsWorkedOutLater: true };
+}
+
+export function signalDetail(db, id, r = null) {
   const s = shape(db.prepare(`
     SELECT s.*, p.name AS pool_name, p.dex, p.base_token FROM signals s
     LEFT JOIN pools p ON p.address = s.pool WHERE s.id = ?
@@ -54,7 +66,7 @@ export function signalDetail(db, id) {
     SELECT ts, liquidity_usd, price_usd, volume_h24 FROM snapshots
     WHERE pool = ? AND ts >= ? AND ts <= ? ORDER BY ts
   `).all(s.pool, s.detected_at - 6 * HOUR_MS, s.detected_at + 7 * 24 * HOUR_MS);
-  return { signal: s, pair, series, events: signalEvents(db, id) };
+  return { signal: withSigns(db, s, r), pair: withSigns(db, pair, r), series, events: signalEvents(db, id) };
 }
 
 export function batches(db, limit = 20) {

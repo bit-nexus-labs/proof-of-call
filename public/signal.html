@@ -78,12 +78,34 @@ function notCounted(s) {
   return 'Not in the score: this warning was made under the first rules, before 10 Dec 2026. Back then the agent also warned on large, well-known tokens, compared them with random pools of any size, and counted a fade in trading as coming true.';
 }
 
+// All four signs at the moment of the record: yes, no, or not known.
+const SIGN_NAME = { R1: 'Money leaving while the price holds', R2: 'Sellers outnumber buyers', R3: 'A few wallets own most of it', R4: 'Creator can still print or freeze' };
+const pct = (x) => `${x > 0 ? '+' : ''}${Math.round(x * 100)}%`;
+function signFact(x) {
+  const d = x.detail;
+  if (!d) return 'not known';
+  if (x.rule === 'R1') return `money ${pct(d.liquidityChange)}, price ${pct(d.priceChange)} over 6 h`;
+  if (x.rule === 'R2') return `${d.sellsH6} sells, ${d.buysH6} buys over 6 h`;
+  if (x.rule === 'R3') return `top 10 wallets hold ${Math.round(d.top10Pct)}%`;
+  if (x.rule === 'R4') return d.mint || d.freeze ? `${[d.mint && 'print', d.freeze && 'freeze'].filter(Boolean).join(' and ')} still possible` : 'both closed';
+  return '';
+}
+function signsHtml(s, who) {
+  if (!s.signs) return '';
+  const word = { yes: 'Yes', no: 'No', unknown: 'Not known' };
+  const rows = s.signs.map((x) => `<li><span class="sign-name">${esc(SIGN_NAME[x.rule] || x.rule)}</span><span class="pill st-${x.state === 'yes' ? 'alarm' : 'invalidated'}">${word[x.state] || x.state}</span><span class="sign-fact">${esc(signFact(x))}</span></li>`).join('');
+  const note = s.signsWorkedOutLater
+    ? 'Worked out later from the same 15-minute snapshots the agent had at that moment; the token signs were not read for this record.'
+    : 'Read at that moment and sealed with this record.';
+  return `<h3 style="margin:18px 0 6px;font-family:var(--display)">All four signs ${who}</h3><ul class="signs">${rows}</ul><p class="fine">${note}</p>`;
+}
+
 function head(s) {
   if (s.is_control) {
     return `<div><h1>${esc(s.pool_name || 'Random pool')}</h1>
-      <p class="lede">This is a <b>random pool</b>, picked by chance${s.rules_version ? ' among pools of a similar size' : ''} at the moment of a warning, so we can compare. No danger signs were involved.</p>
+      <p class="lede">This is a <b>random pool</b>, picked by chance${s.rules_version ? ' among pools of a similar size' : ''} at the moment of a warning, so we can compare. It was not picked for its signs; here is what they showed anyway.</p>
       <p>${statePill(s)} <span class="muted">After 24 h: ${outcome(s.outcome_24h)}. After 7 days: ${outcome(s.outcome_7d)}.</span></p>${fadedNote(s, true)}
-      <p><a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p></div><div></div>`;
+      <p><a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>${signsHtml(s, 'when it was picked')}</div><div></div>`;
   }
   const facts = s.rules.map((r) => `<li>${esc(ruleFact(r))}</li>`).join('');
   const by = { liquidity: 'money leaving the pool', price: 'the price falling', volume: 'trading stopping (first rules)' };
@@ -97,6 +119,7 @@ function head(s) {
       ${fadedNote(s, true)}
       <p class="muted">Money in the pool at the warning: <b>${usd(s.base_liquidity)}</b>. Daily trading: <b>${usd(s.base_volume24)}</b>.
       <a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>
+      ${signsHtml(s, 'at the warning')}
     </div>
     <article class="ticket">
       ${stamp(s)}
@@ -115,6 +138,7 @@ function pairHtml(s, pair) {
   return `<h3 style="margin:0 0 8px;font-family:var(--display)">${title}</h3>
     <p><a href="/signal?id=${pair.id}" style="font:700 22px var(--display)">${esc(pair.pool_name || pair.pool)}</a></p>
     <p>${statePill(pair)} <span class="muted">After 24 h: ${outcome(pair.outcome_24h)}. After 7 days: ${outcome(pair.outcome_7d)}.</span></p>
+    ${!s.is_control && pair.signs ? `<p class="muted">Its signs when picked: ${pair.signs.map((x) => `${esc(x.rule)} ${x.state === 'yes' ? 'yes' : x.state === 'no' ? 'no' : '?'}`).join(', ')}. <a href="/signal?id=${pair.id}">See them</a></p>` : ''}
     <p class="fine">${s.is_control ? 'That pool showed at least two danger signs.' : (s.rules_version ? 'Picked by chance among pools of a similar size, at the same moment, and checked the same way.' : 'Picked by chance from the same watch list, at the same moment, and checked the same way.')}</p>`;
 }
 

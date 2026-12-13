@@ -171,7 +171,7 @@ function route(req, res) {
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);
   if (one) {
-    const d = signalDetail(db, Number(one[1]));
+    const d = signalDetail(db, Number(one[1]), cfg.rules);
     return d ? sendJson(res, 200, { ...d, minLiquidity: cfg.rules.min_liquidity_at_warning_usd ?? 0, rulesVersion: cfg.rules.scored_family ?? cfg.rules.version ?? null }) : sendJson(res, 404, { error: 'not found' });
   }
   if (p === '/api/batches') return sendJson(res, 200, batches(db));
