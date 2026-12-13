@@ -65,6 +65,8 @@ What we changed, and did not hide:
 - **12 Dec:** the AI reviewer sees the 6-hour liquidity and price trend, and its turn-downs are sealed and scored.
 - **12 Dec, holder sign:** an audit of every token where R3 had fired showed that CoinGecko's top-10 share counts pool vaults and other program-held accounts. In 172 of the 313 tokens where R3 fired, wallets alone were under 50%: the sign was set off by the pool itself. On average half of the top-10 share sat in program accounts. R3 now counts wallets only (rules v2.1). Who controls each top holder is read from Solana: an address off the ed25519 curve has no private key, so only a program can move it. Grading, pool sizes and the control did not change, so v2 and v2.1 warnings are scored together.
 
+**How to read the comparison.** The random pool is any pool of a similar size at that moment, including one that is already falling. Our signs look for trouble before the price gives way (the liquidity sign needs the price to hold), so the comparison is strict with us. On 11 Dec the random pool NAUGHTY / SOL was drawn while it was already in a sell-off (price down 56% over 6 hours) and lost most of its liquidity within the hour; the pool we had warned about did not collapse. That pair counts against us, and we leave it in.
+
 An unsealed check on our own stored snapshots (a replay of the rules over ~5 days, for our own learning, not part of the score) suggests that **sell pressure alone does not predict a drain** (27 pairs: 3.7% for warned pools and 3.7% for random ones), while **money leaving the pool looks more promising** (too few cases to tell yet). Large pools almost never collapse within a day (under 1%), so the long tail is where a warning matters. A next rules version would lean on the liquidity sign, and would again be sealed in advance before it is judged.
 
 ## Why Solana
@@ -116,6 +118,7 @@ Known weak spots, and what would fix them. None of these are built; each would g
 - **Odds instead of yes or no.** Each warning could carry a probability of trouble within 24 hours and 7 days, scored for calibration, so a trader knows how much weight to give it.
 - **More than one sign per warning that matters.** The replay suggests sell pressure alone predicts nothing; a version that needs the liquidity sign, or weights it higher, should be tested in advance.
 - **A tool for other agents.** The check and the sealed record could be offered as an MCP tool, so trading agents can ask before they buy.
+- **A random pool on the same footing.** Draw the random pool from pools whose last 6 hours look like the warned pool's (for example, the price also holding), so the comparison asks "did we see trouble before it showed" rather than "did we beat a blind pick".
 - **Check a wallet.** Given a wallet address, run the check over every token it holds.
 
 ## Why I built this
