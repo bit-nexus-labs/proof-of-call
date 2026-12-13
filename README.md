@@ -118,6 +118,7 @@ Known weak spots, and what would fix them. None of these are built; each would g
 - **Odds instead of yes or no.** Each warning could carry a probability of trouble within 24 hours and 7 days, scored for calibration, so a trader knows how much weight to give it.
 - **More than one sign per warning that matters.** The replay suggests sell pressure alone predicts nothing; a version that needs the liquidity sign, or weights it higher, should be tested in advance.
 - **A tool for other agents.** The check and the sealed record could be offered as an MCP tool, so trading agents can ask before they buy.
+- **A crash already under way.** The signs look for trouble before the price gives way, so they stay silent while a pool is already collapsing: price and liquidity falling fast together. That is how the agent missed NAUGHTY on 11 Dec (price down 56% over 6 hours, then most of its liquidity gone within the hour). A sign for it would be a plain "don't buy, and get out if you hold it" rather than an early warning, but it would still matter to anyone holding the token.
 - **A random pool on the same footing.** Draw the random pool from pools whose last 6 hours look like the warned pool's (for example, the price also holding), so the comparison asks "did we see trouble before it showed" rather than "did we beat a blind pick".
 - **Check a wallet.** Given a wallet address, run the check over every token it holds.
 
