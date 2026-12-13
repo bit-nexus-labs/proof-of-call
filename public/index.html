@@ -112,6 +112,7 @@
     <details><summary>Did the rules ever change?</summary><p>Yes, a few times, and we say so instead of hiding it. On 9 Dec 2026 we stopped warning on pools that were already empty. On 10 Dec 2026 we limited warnings to small tokens, started picking the random pool from pools of a similar size, and stopped counting a fade in trading as a warning coming true. On 12 Dec 2026 the AI reviewer started seeing how liquidity and price moved over the last 6 hours, and every candidate it turns down is now sealed and scored too. Also on 12 Dec 2026 we found that the holder sign was often set off by the pool itself: CoinGecko’s top-10 share counts pool vaults and other accounts no person controls, and in 172 of the 313 tokens where the sign had fired, wallets alone were under the line. Since then the sign counts wallets only, read from Solana. Warnings sealed before that keep the old reading and stay in the score, because nothing else about the grading changed. Warnings made under the earlier rules are still sealed on Solana and can be seen <a href="/api/signals?all=1">in the full record</a>, but they are not in the score.</p></details>
     <details><summary>Is this financial advice?</summary><p>No. It’s a public experiment that tests whether simple danger signs predict trouble better than chance. The rules, the AI review and the verdicts are our own.</p></details>
     <details><summary>Why Solana?</summary><p>Writing a seal costs a fraction of a cent and takes seconds, so we can seal every hour. That makes it cheap to prove that a warning existed before the outcome.</p></details>
+    <details><summary>What is the young-pools experiment?</summary><p>Our main signs compare a pool with 6 hours earlier, so they can’t fire on a pool we have watched for less than that, and a check of our own data showed most small pools collapse within hours of appearing. On 13 Dec 2026 we added a second set of rules just for pools younger than 6 hours: money leaving the pool while the price holds, or money and price falling together, each compared with an hour earlier. One sign is enough. The rules were sealed on Solana before their first warning, each warning gets a random young pool of a similar size, and both are checked the same way after 24 hours and 7 days. It has a score of its own and never changes the main one.</p></details>
     <details><summary>Where does the data come from?</summary><p>All market data comes from the CoinGecko API: trending and new Solana pools, their liquidity, price, volume and trades, and token facts such as the top holders and mint or freeze authority. Who controls each top holder, and who can still print or freeze a token, is read straight from Solana.</p></details>
   </div></section>
 </main>
@@ -295,6 +296,15 @@ async function loadScore(st) {
   }
   if (st.accuracy.excludedWarnings) {
     $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">This page and the score show only warnings made under the current rules, since 10 Dec 2026: small tokens whose pool still has at least $${MIN.toLocaleString('en-US')} in it, each compared with a random pool of a similar size. ${st.accuracy.excludedWarnings} earlier warnings, made on pools that were already empty or on large tokens, are left out. They stay sealed on Solana: <a href="/api/signals?all=1">see the full record</a>.</p>`);
+  }
+  const x = st.experiment;
+  if (x) {
+    const xw = x.accuracy.warnings, xc = x.accuracy.control;
+    const since = x.sealedAt ? new Date(x.sealedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'its first run';
+    const res = xw.early.graded
+      ? `After a day: ${xw.early.confirmed} of ${xw.early.graded} warned pools got into trouble, against ${xc.early.confirmed} of ${xc.early.graded} random ones.`
+      : 'Its first 24-hour results will appear a day after its first warnings.';
+    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="ai-line" id="young-line"><b>Experiment: young pools.</b> Most small pools collapse within hours of appearing, before our 6-hour signs can fire. Since ${esc(since)} a second set of rules looks at pools younger than 6 hours and compares them with an hour earlier. Those rules were sealed on Solana before their first warning (<a href="/api/proof/${x.rulesEventId}">sealed record</a>) and are scored on their own, not in the score above. ${xw.total} warning${xw.total === 1 ? '' : 's'} so far. ${res} <a href="/api/signals?rules=${esc(x.version)}">See them</a></p>`);
   }
   const b = st.solana.lastBatch;
   const acct = `https://solscan.io/account/${esc(st.solana.wallet)}${st.solana.cluster === 'mainnet-beta' ? '' : '?cluster=' + esc(st.solana.cluster)}`;

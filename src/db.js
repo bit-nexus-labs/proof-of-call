@@ -197,8 +197,11 @@ export function saveTokenInfo(db, token, info, now) {
 }
 
 // A declined candidate does not stop a later warning on the same pool.
-export function hasOpenSignal(db, pool) {
-  return !!db.prepare(`SELECT 1 FROM signals WHERE pool = ? AND declined IS NULL AND state IN ('detected','monitoring','confirmed') AND outcome_7d IS NULL`).get(pool);
+// Open records of one track only: the main rules, or the experiment (rules versions starting with x),
+// so the two never block each other.
+export function hasOpenSignal(db, pool, track = 'main') {
+  const which = track === 'experiment' ? "rules_version LIKE 'x%'" : "(rules_version IS NULL OR rules_version NOT LIKE 'x%')";
+  return !!db.prepare(`SELECT 1 FROM signals WHERE pool = ? AND declined IS NULL AND state IN ('detected','monitoring','confirmed') AND outcome_7d IS NULL AND ${which}`).get(pool);
 }
 
 export function hasOpenDecline(db, pool) {

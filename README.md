@@ -77,6 +77,8 @@ A second unsealed check (13 Dec) looked the other way: every pool in the agent's
 
 So R1 is the sign worth keeping, R2 does not help, a crash already under way deserves its own alert, and young pools need signs that look back an hour rather than six. None of this changes the live rules before the deadline: tuning them on data we have already seen would be fitting the past. A next rules version would be built on it and, again, sealed in advance before it is judged.
 
+**An experiment running alongside (from 13 Dec).** For the blind spot itself, a second set of rules (version x1) now looks only at pools younger than 6 hours, comparing them with an hour earlier: money leaving while the price holds (Y1), or money and price falling together (Y2); one sign is enough. Its rules were sealed on Solana before its first warning, its warnings are paired with random young pools of a similar size and graded the same way, and it has its own score on the site (`experiment` in [`/api/status`](https://proof-of-call-production.up.railway.app/api/status), warnings at [`/api/signals?rules=x1`](https://proof-of-call-production.up.railway.app/api/signals?rules=x1)). It never enters the main score.
+
 ## Why Solana
 
 The agent reads Solana as well as writing to it: **Check a token** reads the token's mint account straight from the chain (`getAccountInfo`) to see who can still print or freeze it, and flags Token-2022 rules that let a creator take or block a holder's tokens (transfer fees, a permanent delegate, a transfer hook, paused or frozen-by-default accounts). The chain overrides the indexer when they disagree.
@@ -116,6 +118,7 @@ Everything in this repository is new work, written from 5 December 2026 inside t
 | 10 Dec | Rules v2: small tokens only, a control pool of a similar size, a fade in trading no longer counts; a log of where pools drop out each cycle |
 | 11 Dec | Impossible holder shares ignored; a busy AI model falls back to the next one |
 | 12 Dec | The AI's own "no" sealed and scored; the 6-hour trend for the AI; Check a token, with the mint read on Solana, CoinGecko's honeypot flag and every pool of the token; the holder sign counts wallets only (v2.1); a live/paused badge; the mascots; a cycle no longer stops on one failed API call; the unsealed replay |
+| 13 Dec | All four signs kept with every record, random pools included; an unsealed check of the collapses we missed; the young-pools experiment (rules x1), sealed before its first warning |
 
 ## What could come next
 
@@ -124,7 +127,7 @@ Known weak spots, and what would fix them. None of these are built; each would g
 - **Count all of a token's pools, not one.** Money leaving the watched pool may only have moved to another pool of the same token. The liquidity sign should look at the token's total liquidity across its pools. Check a token already lists every pool and the total.
 - **A rising price is not a holding price.** The liquidity sign fires when money leaves while the price falls less than 30%, so a pool can trip it in the middle of a launch rally, as PREDICT did on 12 Dec (liquidity down 40%, price up 124% over 6 hours, and the price kept rising afterwards).
 - **Odds instead of yes or no.** Each warning could carry a probability of trouble within 24 hours and 7 days, scored for calibration, so a trader knows how much weight to give it.
-- **Drop sell pressure as a sign, and watch young pools.** The misses check shows sell pressure (R2) is followed by a collapse less often than chance, while most collapses happen in pools younger than six hours; a version without R2 and with a one-hour look-back for new pools should be tested in advance.
+- **Drop sell pressure as a sign.** The misses check shows sell pressure (R2) is followed by a collapse less often than chance. A version without it should be tested in advance. (Young pools are already being tested: see the experiment above.)
 - **A tool for other agents.** The check and the sealed record could be offered as an MCP tool, so trading agents can ask before they buy.
 - **A crash already under way.** The signs look for trouble before the price gives way, so they stay silent while a pool is already collapsing: price and liquidity falling fast together. That is how the agent missed NAUGHTY on 11 Dec (price down 56% over 6 hours, then most of its liquidity gone within the hour). A sign for it would be a plain "don't buy, and get out if you hold it" rather than an early warning, but it would still matter to anyone holding the token.
 - **A random pool on the same footing.** Draw the random pool from pools whose last 6 hours look like the warned pool's (for example, the price also holding), so the comparison asks "did we see trouble before it showed" rather than "did we beat a blind pick".

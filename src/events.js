@@ -25,6 +25,15 @@ export function recordSignal(db, signalId, now) {
   record(db, 'signal', signalId, pick(signalById(db, signalId), SIGNAL_FIELDS), now);
 }
 
+// A set of rules goes into the sealed record before it is used, so it cannot be changed afterwards.
+export function recordRules(db, version, rules, now) {
+  record(db, 'rules', 0, { version, rules }, now);
+}
+
+export function rulesEvent(db, version) {
+  return db.prepare("SELECT id, created_at FROM events WHERE kind = 'rules' AND json LIKE ?").get(`%"version":"${version}"%`) ?? null;
+}
+
 export function recordGradeIfChanged(db, before, after, now) {
   const changed = before.state !== after.state || before.outcome_24h !== after.outcome_24h
     || before.outcome_7d !== after.outcome_7d;

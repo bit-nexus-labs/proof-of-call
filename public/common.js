@@ -48,6 +48,11 @@ export function ruleFact(r) {
     return `The pool lost ${Math.abs(r.liquidityChange * 100).toFixed(0)}% of its money in 6 hours, while ${price}.`;
   }
   if (r.rule === 'R2') return `${r.sellsH6} sells against ${r.buysH6} buys in the last 6 hours.`;
+  if (r.rule === 'Y1' || r.rule === 'Y2') {
+    const p = Math.round(r.priceChange * 100);
+    const price = p < 0 ? `the price fell ${-p}%` : p > 0 ? `the price rose ${p}%` : 'the price barely moved';
+    return `In the last hour the pool lost ${Math.abs(r.liquidityChange * 100).toFixed(0)}% of its money, and ${price}.`;
+  }
   if (r.rule === 'R3') return `The top 10 wallets hold ${Math.round(r.top10Pct)}% of all tokens${r.allHoldersPct != null && Math.round(r.allHoldersPct) > Math.round(r.top10Pct) ? ` (${Math.round(r.allHoldersPct)}% counting pool and program accounts, which we leave out)` : ''}.`;
   if (r.rule === 'R4') return `${[r.mint && 'New tokens can still be printed', r.freeze && 'tokens in your wallet can still be frozen'].filter(Boolean).join(', and ')}.`;
   return r.label;

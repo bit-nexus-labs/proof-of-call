@@ -71,5 +71,15 @@
     "max_reviews_per_run": 5,
     "min_ms_between_calls": 4000,
     "veto_hours": 6
+  },
+  "experiment": {
+    "enabled": true,
+    "version": "x1",
+    "_about": "Experiment from 13 Dec 2026: young pools (watched for less than young_hours), whose 6-hour signs cannot fire yet. Two signs compared with an hour earlier: Y1 money leaving while the price holds, Y2 a crash under way (money and price both down). One sign is enough. Same pool range, same grading and a random young pool of a similar size; scored on its own, never in the main score. Sealed on Solana before its first warning.",
+    "young_hours": 6,
+    "lookback_hours": 1,
+    "liquidity_drop": 0.3,
+    "max_price_drop_while_draining": 0.3,
+    "crash_drop": 0.3
   }
 }

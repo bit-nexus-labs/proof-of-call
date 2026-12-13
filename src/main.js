@@ -1,5 +1,6 @@
 import { checkToken, createCheckGuard, isTokenAddress } from './check.js';
 import { replay } from './replay.js';
+import { rulesEvent } from './events.js';
 import { misses } from './misses.js';
 import http from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -81,7 +82,7 @@ async function cycle() {
   try {
     const r = await runCycle({ client, db, cfg, now, review: reviewer?.review, rpc });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
-    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}`);
+    console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}${r.young ? ` young: judged=${r.young.judged} warned=${r.young.signals}` : ''}`);
     if (r.funnel) console.log(`funnel: ${fmt(r.funnel.kinds)} | signs fired: ${fmt(r.funnel.fired) || 'none'}`);
   } catch (err) {
     finishRun(db, runId, {
@@ -116,6 +117,15 @@ function sendStatic(res, file) {
 // at least min_tick_minutes ago, so extra calls from anyone else cannot burn the API quota.
 const auditState = { running: false, result: null, at: 0 };
 let replayCache = null;
+
+// The young-pools experiment: its rules, when they were sealed, and its own score.
+function experimentStatus(db, cfg) {
+  const x = cfg.experiment;
+  if (!x?.enabled) return null;
+  const sealed = rulesEvent(db, x.version);
+  return { version: x.version, about: x._about ?? null, rules: x, sealedAt: sealed?.created_at ?? null, rulesEventId: sealed?.id ?? null,
+    accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, x.version) };
+}
 let missesCache = null;
 
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
@@ -157,6 +167,7 @@ function route(req, res) {
   if (p === '/api/status') {
     return sendJson(res, 200, {
       ...status(db), lastCheckAt: lastCheckAt(db), accuracy: accuracy(db, cfg.rules.min_liquidity_at_warning_usd ?? 0, cfg.rules.scored_family ?? cfg.rules.version ?? null), reviews: reviewStats(db),
+      experiment: experimentStatus(db, cfg),
       solana: { cluster: cfg.cluster, wallet: wallet.address, lastBatch: lastBatch(db) },
       rules: cfg.rules, grading: cfg.grading,
     });
@@ -168,7 +179,8 @@ function route(req, res) {
     // since they are part of the sealed record.
     const all = url.searchParams.get('all') === '1';
     const minLiquidity = all ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
-    const rulesVersion = all ? null : (cfg.rules.scored_family ?? cfg.rules.version ?? null);
+    const track = url.searchParams.get('rules');
+    const rulesVersion = all ? null : (track && /^x\d+$/.test(track) ? track : (cfg.rules.scored_family ?? cfg.rules.version ?? null));
     return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity, rulesVersion }));
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);

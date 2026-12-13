@@ -82,12 +82,12 @@ async function evaluatePool(ctx, pool) {
   const earlier = snapshotAtOrBefore(db, pool, now - cfg.rules.lookback_hours * HOUR_MS);
   const market = marketRules(latest, earlier, cfg.rules);
   if (!market.length) return { kind: 'quiet', latest, earlier };
-  if (hasOpenSignal(db, pool)) return { kind: 'open' };
+  if (hasOpenSignal(db, pool)) return { kind: 'open', latest };
   const token = poolRow(db, pool)?.base_token;
   // Token facts that can't be fetched right now count as no token signs, not a failed cycle.
   const info = token ? await tokenInfo(client, db, cfg, token, now, ctx.rpc).catch(() => null) : null;
   const fired = info ? [...market, ...tokenRules(info, cfg.rules)] : market;
-  if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', fired: fired.map((f) => f.rule) };
+  if (fired.length < cfg.rules.min_rules_for_candidate) return { kind: 'weak', latest, fired: fired.map((f) => f.rule) };
   return { kind: 'candidate', pool, token, name: poolRow(db, pool)?.name ?? null, latest, earlier, info, rules: fired };
 }
 
@@ -151,5 +151,7 @@ export async function detect({ client, db, cfg, now, pools, review, rpc = null, 
       recordSignal(db, controlId, now);
     }
   }
-  return { evaluated: results.length, signals: created.length, vetoed, funnel: funnel(results) };
+  // Pools inside the universe this cycle, for the experiment on young pools.
+  const eligible = results.filter((r) => r.latest && ['quiet', 'weak', 'open', 'candidate'].includes(r.kind)).map((r) => ({ pool: r.pool, latest: r.latest }));
+  return { evaluated: results.length, signals: created.length, vetoed, funnel: funnel(results), eligible };
 }

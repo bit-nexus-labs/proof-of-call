@@ -74,17 +74,19 @@ function stamp(s) {
 }
 
 function notCounted(s) {
+  if (String(s.rules_version ?? '').startsWith('x')) return 'Experiment: young pools. Made under a second set of rules for pools younger than 6 hours, sealed on Solana before their first warning. It is scored on its own and is not in the main score.';
   if (!((s.base_liquidity ?? 0) >= MIN)) return `Not in the score: when this warning was made the pool had almost no money left, so it came too late to help anyone. Since 9 Dec 2026 the agent doesn’t warn on pools with less than ${usd(MIN)} in them.`;
   return 'Not in the score: this warning was made under the first rules, before 10 Dec 2026. Back then the agent also warned on large, well-known tokens, compared them with random pools of any size, and counted a fade in trading as coming true.';
 }
 
 // All four signs at the moment of the record: yes, no, or not known.
-const SIGN_NAME = { R1: 'Money leaving while the price holds', R2: 'Sellers outnumber buyers', R3: 'A few wallets own most of it', R4: 'Creator can still print or freeze' };
+const SIGN_NAME = { R1: 'Money leaving while the price holds', R2: 'Sellers outnumber buyers', R3: 'A few wallets own most of it', R4: 'Creator can still print or freeze', Y1: 'Money leaving while the price holds (last hour)', Y2: 'Crash under way (last hour)' };
 const pct = (x) => `${x > 0 ? '+' : ''}${Math.round(x * 100)}%`;
 function signFact(x) {
   const d = x.detail;
   if (!d) return 'not known';
   if (x.rule === 'R1') return `money ${pct(d.liquidityChange)}, price ${pct(d.priceChange)} over 6 h`;
+  if (x.rule === 'Y1' || x.rule === 'Y2') return `money ${pct(d.liquidityChange)}, price ${pct(d.priceChange)} over 1 h`;
   if (x.rule === 'R2') return `${d.sellsH6} sells, ${d.buysH6} buys over 6 h`;
   if (x.rule === 'R3') return `top 10 wallets hold ${Math.round(d.top10Pct)}%`;
   if (x.rule === 'R4') return d.mint || d.freeze ? `${[d.mint && 'print', d.freeze && 'freeze'].filter(Boolean).join(' and ')} still possible` : 'both closed';
@@ -115,7 +117,7 @@ function head(s) {
       <h1>${esc(s.pool_name || 'Unnamed pool')}</h1>
       <p class="lede">On ${when(s.detected_at)} we warned that this token may soon be hard to sell. Here is why, and what happened next.</p>
       <div>${plainRules(s.rules)}</div>
-      ${counted(s, MIN, VERSION) ? '' : `<p class="bad">${notCounted(s)} This warning stays here because it is sealed on Solana.</p>`}
+      ${counted(s, MIN, VERSION) ? '' : String(s.rules_version ?? '').startsWith('x') ? `<p class="muted">${notCounted(s)}</p>` : `<p class="bad">${notCounted(s)} This warning stays here because it is sealed on Solana.</p>`}
       ${fadedNote(s, true)}
       <p class="muted">Money in the pool at the warning: <b>${usd(s.base_liquidity)}</b>. Daily trading: <b>${usd(s.base_volume24)}</b>.
       <a href="https://www.geckoterminal.com/solana/pools/${esc(s.pool)}" target="_blank" rel="noopener">Open the pool on GeckoTerminal</a></p>
