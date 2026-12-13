@@ -169,3 +169,61 @@ export function misses(db, cfg, { horizonHours = 24, freshMinutes = 20, limit = 
     latestWatched6h: judgeable.slice(0, limit),
   };
 }
+
+// Which look-back suits the liquidity sign best: R1 (money down, price holding) worked out with
+// several windows over the same hourly moments, each against the base rate of those moments, split
+// by pool age and by exchange. After the fact; meant to choose one window to seal and test live.
+export function windows(db, cfg, { hours = [1, 2, 3, 6], horizonHours = 24 } = {}) {
+  const r = cfg.rules;
+  const g = cfg.grading;
+  const pools = db.prepare('SELECT address, dex FROM pools').all();
+  const blank = () => ({ moments: 0, collapsed: 0, fired: 0, firedCollapsed: 0 });
+  const out = {};
+  for (const w of hours) out[`${w}h`] = { all: blank(), young: blank(), older: blank() };
+  const byDex = {};
+  for (const p of pools) {
+    const snaps = db.prepare(`SELECT ${COLS} FROM snapshots WHERE pool = ? ORDER BY ts`).all(p.address)
+      .filter((s) => s.liquidity_usd > 0 && s.price_usd > 0);
+    if (snaps.length < 4) continue;
+    const first = snaps[0].ts;
+    let lastHour = -1;
+    for (let i = 0; i < snaps.length; i++) {
+      const s = snaps[i];
+      const hour = Math.floor(s.ts / HOUR);
+      if (hour === lastHour || !eligible(s, r)) continue;
+      lastHour = hour;
+      const end = atOrBefore(snaps, s.ts + horizonHours * HOUR);
+      if (end <= i || snaps[end].ts < s.ts + (horizonHours - 4) * HOUR) continue;
+      const future = snaps.slice(i + 1, end + 1);
+      const low = (f) => f.liquidity_usd <= s.liquidity_usd * (1 - g.liquidity_drop) || f.price_usd <= s.price_usd * (1 - g.price_drop);
+      const hit = future.some((f, k) => low(f) && future[k + 1] && low(future[k + 1]));
+      const dex = p.dex ?? 'unknown';
+      byDex[dex] ??= { moments: 0, collapsed: 0 };
+      byDex[dex].moments++;
+      if (hit) byDex[dex].collapsed++;
+      const age = s.ts - first < r.lookback_hours * HOUR ? 'young' : 'older';
+      for (const w of hours) {
+        const j = atOrBefore(snaps, s.ts - w * HOUR);
+        if (j < 0 || snaps[j].ts < s.ts - (w + 0.5) * HOUR) continue;
+        const liq = change(s.liquidity_usd, snaps[j].liquidity_usd);
+        const price = change(s.price_usd, snaps[j].price_usd);
+        const fired = liq !== null && price !== null && liq <= -r.liquidity_drop && price > -r.max_price_drop_while_draining;
+        for (const bucket of [out[`${w}h`].all, out[`${w}h`][age]]) {
+          bucket.moments++;
+          if (hit) bucket.collapsed++;
+          if (fired) { bucket.fired++; if (hit) bucket.firedCollapsed++; }
+        }
+      }
+    }
+  }
+  const rate = (a, b) => (b ? Number((a / b).toFixed(3)) : null);
+  const shape = (b) => ({ ...b, baseRate: rate(b.collapsed, b.moments), rateAfterSign: rate(b.firedCollapsed, b.fired),
+    lift: b.fired && b.collapsed ? Number(((b.firedCollapsed / b.fired) / (b.collapsed / b.moments)).toFixed(2)) : null });
+  return {
+    note: 'After the fact, over stored snapshots; hourly moments of the same pool overlap. Not sealed, not part of the score.',
+    sign: 'R1: money down 30% or more while the price fell less than 30%, over the window',
+    windows: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { all: shape(v.all), young: shape(v.young), older: shape(v.older) }])),
+    collapseRateByExchange: Object.fromEntries(Object.entries(byDex).sort((a, b) => b[1].moments - a[1].moments)
+      .map(([k, v]) => [k, { ...v, rate: rate(v.collapsed, v.moments) }])),
+  };
+}

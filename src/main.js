@@ -1,7 +1,7 @@
 import { checkToken, createCheckGuard, isTokenAddress } from './check.js';
 import { replay } from './replay.js';
 import { rulesEvent } from './events.js';
-import { misses } from './misses.js';
+import { misses, windows } from './misses.js';
 import http from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -127,6 +127,7 @@ function experimentStatus(db, cfg) {
   });
 }
 let missesCache = null;
+let windowsCache = null;
 
 const TICK_MIN_MS = (cfg.schedule.min_tick_minutes ?? 12) * 60 * 1000;
 const tickDue = (now) => !running && now - lastRunStartedAt(db) >= TICK_MIN_MS;
@@ -206,6 +207,10 @@ function route(req, res) {
     return sendJson(res, 202, { running: auditState.running, startedAt: auditState.startedAt, error: auditState.error ?? null });
   }
   // Every collapse in the agent's universe, warned about or not, and the signs before it. Unsealed.
+  if (p === '/api/replay/windows') {
+    if (!windowsCache || Date.now() - windowsCache.at > 3600e3) windowsCache = { at: Date.now(), body: windows(db, cfg) };
+    return sendJson(res, 200, windowsCache.body);
+  }
   if (p === '/api/replay/misses') {
     if (!missesCache || Date.now() - missesCache.at > 3600e3) missesCache = { at: Date.now(), body: misses(db, cfg) };
     return sendJson(res, 200, missesCache.body);

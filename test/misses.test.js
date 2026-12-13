@@ -36,3 +36,19 @@ test('misses lists a collapse the agent never warned about, with the signs befor
   assert.equal(m.latestWatched6h[0].name, 'X / SOL');
   assert.ok(m.latestWatched6h[0].hoursOfWarning.crashUnderWay !== null, 'money and price falling together showed before the end');
 });
+
+test('the window check finds the drain with a short window and counts by exchange', async () => {
+  const { windows } = await import('../src/misses.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO pools (address, name, base_token, dex, first_seen_at, last_seen_at) VALUES ('p', 'X / SOL', 't', 'pumpswap', 0, 0)").run();
+  const ins = db.prepare('INSERT INTO snapshots (pool, ts, liquidity_usd, price_usd, fdv_usd, volume_h24) VALUES (?, ?, ?, ?, ?, ?)');
+  for (let q = 0; q <= 40 * 4; q++) {
+    const h = q / 4;
+    const liq = h < 20 ? 50000 : h < 21 ? 30000 : 10000;
+    ins.run('p', h * H, liq, 1, 1e6, 1000);
+  }
+  const w = windows(db, cfg);
+  assert.ok(w.windows['1h'].all.fired >= 1, 'a 30% drop within an hour shows on the 1-hour window');
+  assert.ok(w.windows['1h'].all.firedCollapsed >= 1);
+  assert.equal(w.collapseRateByExchange.pumpswap.moments > 0, true);
+});
