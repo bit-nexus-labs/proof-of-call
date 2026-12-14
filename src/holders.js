@@ -63,7 +63,7 @@ export async function walletShare({ client, rpc, cfg, token }) {
   try {
     const body = await client.get(`/onchain/networks/${cfg.network}/tokens/${token}/top_holders?holders=20`);
     const holders = (body?.data?.attributes?.holders ?? []).slice(0, 20);
-    if (!holders.length) return null;
+    if (!holders.length) { console.warn(`wallet share: no top holders listed for ${token}`); return null; }
     const ctl = await controllers(rpc, holders.map((h) => h.address));
     const pct = (h) => Number(h.percentage) || 0;
     const top10 = holders.slice(0, 10).reduce((s, h) => s + pct(h), 0);
@@ -72,7 +72,9 @@ export async function walletShare({ client, rpc, cfg, token }) {
     const biggest = holders.map((h, i) => ({ pct: pct(h), label: h.label ?? null, person: ctl[i].person, program: ctl[i].program }))
       .filter((x) => !x.person).slice(0, 3);
     return { top10, programInTop10, walletTop10, programHolders: ctl.filter((c) => !c.person).length, biggest };
-  } catch {
+  } catch (err) {
+    // Without this line a failure here only shows as an "unknown" holder sign.
+    console.warn(`wallet share failed for ${token}: ${String(err?.message ?? err).slice(0, 200)}`);
     return null;
   }
 }
