@@ -198,3 +198,7 @@ footer { border-top: 1px solid var(--ink-3); padding: 32px 0 48px; color: var(--
   .ticket { transform: none; }
   .timeline li { grid-template-columns: 1fr; gap: 6px; }
 }
+/* A candidate the AI turned down */
+.pill.no-pill { background: #2b3446; color: #cfd6e2; margin-left: 6px; vertical-align: 2px; }
+#declined { margin-top: 10px; }
+#declined .call { opacity: .92; }

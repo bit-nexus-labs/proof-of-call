@@ -260,6 +260,21 @@ function call(s) {
   </article>`;
 }
 
+// A candidate the AI turned down: the signs fired, the AI said no, and the "no" is graded too.
+function declinedCall(s) {
+  return `<article class="call declined">
+    <div class="when"><a href="/signal?id=${s.id}">${ago(s.detected_at)}</a><br>${when(s.detected_at)}</div>
+    <div>
+      <p class="pool"><a href="/signal?id=${s.id}">${esc(s.pool_name || 'Unnamed pool')}</a> <span class="pill no-pill">AI said no</span></p>
+      ${plainRules(s.rules)}
+      ${s.reason ? `<p class="why">${esc(s.reason)}</p>` : ''}
+    </div>
+    <div><div class="vs">After 24 h: ${s.outcome_24h ? (s.outcome_24h === 'confirmed' ? 'it got into trouble' : 'no trouble') : 'pending'}</div>
+      <div class="vs">Got into trouble so far: ${s.state === 'confirmed' ? 'yes' : 'no'}</div></div>
+    <div class="proof">${s.proof?.signature ? txLink(s.proof.signature, s.proof.cluster, 'Sealed ✓') : '<span class="muted">sealing soon</span>'}</div>
+  </article>`;
+}
+
 let offset = 0;
 async function loadCalls(first) {
   const list = await getJson(`/api/signals?limit=20&offset=${offset}`);
@@ -293,7 +308,8 @@ async function loadScore(st) {
     const checked = d.early.graded
       ? `${d.early.confirmed} of the ${d.early.graded} checked after a day got into trouble.`
       : 'None of them has been checked after a day yet.';
-    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="ai-line" id="ai-line">The AI reviewer turned down ${d.total} candidate${d.total === 1 ? '' : 's'} where the danger signs fired. Its “no” is sealed and checked the same way, so its judgement gets a score too: ${checked}</p>`);
+    $('#verdict-line').insertAdjacentHTML('afterend', `<p class="ai-line" id="ai-line">The AI reviewer turned down ${d.total} candidate${d.total === 1 ? '' : 's'} where the danger signs fired. Its “no” is sealed and checked the same way, so its judgement gets a score too: ${checked}</p><div class="calls" id="declined"></div>`);
+    getJson('/api/signals?declined=1&limit=4').then((list) => { $('#declined').innerHTML = list.map(declinedCall).join(''); }).catch(() => {});
   }
   if (st.accuracy.excludedWarnings) {
     $('#verdict-line').insertAdjacentHTML('afterend', `<p class="fine" id="excluded">This page and the score show only warnings made under the current rules, since 10 Dec 2026: small tokens whose pool still has at least $${MIN.toLocaleString('en-US')} in it, each compared with a random pool of a similar size. ${st.accuracy.excludedWarnings} earlier warnings, made on pools that were already empty or on large tokens, are left out. They stay sealed on Solana: <a href="/api/signals?all=1">see the full record</a>.</p>`);

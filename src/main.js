@@ -185,7 +185,9 @@ function route(req, res) {
     const minLiquidity = all ? 0 : (cfg.rules.min_liquidity_at_warning_usd ?? 0);
     const track = url.searchParams.get('rules');
     const rulesVersion = all ? null : (track && /^x\d+$/.test(track) ? track : (cfg.rules.scored_family ?? cfg.rules.version ?? null));
-    return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity, rulesVersion }));
+    // ?declined=1 lists the candidates the AI turned down: sealed and graded, but not warnings.
+    const declined = url.searchParams.get('declined') === '1';
+    return sendJson(res, 200, listSignals(db, { limit, offset, minLiquidity, rulesVersion, declined }));
   }
   const one = p.match(/^\/api\/signals\/(\d+)$/);
   if (one) {
