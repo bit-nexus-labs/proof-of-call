@@ -10,7 +10,7 @@ import { createClient } from './coingecko.js';
 import { openDb, startRun, finishRun, status, lastBatch, reviewStats } from './db.js';
 import { runCycle } from './collector.js';
 import { accuracy } from './grader.js';
-import { loadOrCreateWallet, createRpc } from './solana.js';
+import { loadOrCreateWallet, createRpc, withReadFallback } from './solana.js';
 import { anchorPending, isDue, proofFor } from './anchor.js';
 import { createReviewer } from './review.js';
 import { listSignals, signalDetail, batches, lastRunStartedAt, lastCheckAt } from './queries.js';
@@ -32,6 +32,9 @@ const client = createClient({
 });
 const wallet = loadOrCreateWallet(path.join(cfg.dataDir, `agent-wallet-${cfg.cluster}.json`));
 const rpc = createRpc(cfg.rpcUrl);
+// Holder and mint lookups only read the chain, so they may use the public node when ours fails.
+const PUBLIC_RPC = { 'mainnet-beta': 'https://api.mainnet-beta.solana.com', devnet: 'https://api.devnet.solana.com' }[cfg.cluster];
+const readRpc = PUBLIC_RPC && PUBLIC_RPC !== cfg.rpcUrl ? withReadFallback(rpc, createRpc(PUBLIC_RPC)) : rpc;
 console.log(`agent wallet (${cfg.cluster}): ${wallet.address}`);
 
 const geminiKey = process.env.GEMINI_API_KEY || '';
@@ -80,7 +83,7 @@ async function cycle() {
   reviewer?.resetRun();
   const runId = startRun(db, now);
   try {
-    const r = await runCycle({ client, db, cfg, now, review: reviewer?.review, rpc });
+    const r = await runCycle({ client, db, cfg, now, review: reviewer?.review, rpc: readRpc });
     finishRun(db, runId, { ...r, finishedAt: Date.now(), apiCalls: client.stats.calls - callsBefore });
     console.log(`cycle ok: discovered=${r.discovered} tracked=${r.poolsTracked} snapshots=${r.snapshots} signals=${r.signals} vetoed=${r.vetoed ?? 0} ai_calls=${(reviewer?.stats.calls ?? 0) - aiBefore} graded=${r.graded}${r.young ? ` young: judged=${r.young.judged} warned=${r.young.signals}` : ''}${r.r1only ? ` r1only: judged=${r.r1only.judged} warned=${r.r1only.signals}` : ''}`);
     if (r.funnel) console.log(`funnel: ${fmt(r.funnel.kinds)} | signs fired: ${fmt(r.funnel.fired) || 'none'}`);
@@ -142,7 +145,7 @@ async function checkRoute(req, res, token) {
     if (hit) return sendJson(res, 200, hit);
     const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
     if (!checkGuard.allow(ip, now)) return sendJson(res, 429, { error: 'Too many checks right now. Try again in a minute.' });
-    const body = await checkToken({ client, db, cfg, token, now, rpc });
+    const body = await checkToken({ client, db, cfg, token, now, rpc: readRpc });
     checkGuard.store(token, body, now);
     return sendJson(res, 200, body);
   } catch (err) {
@@ -198,7 +201,7 @@ function route(req, res) {
     if (!fresh && !auditState.running) {
       auditState.running = true;
       auditState.startedAt = Date.now();
-      auditR3({ db, client, rpc, cfg, log: console.log })
+      auditR3({ db, client, rpc: readRpc, cfg, log: console.log })
         .then((r) => { auditState.result = r; auditState.at = Date.now(); console.log(`r3 audit done: ${JSON.stringify({ all: r.all, warned: r.warned, failed: r.failed })}`); })
         .catch((e) => { auditState.error = String(e.message).slice(0, 200); console.log(`r3 audit failed: ${auditState.error}`); })
         .finally(() => { auditState.running = false; });

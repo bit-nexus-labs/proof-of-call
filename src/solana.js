@@ -72,6 +72,20 @@ export function createRpc(url, fetchImpl = fetch) {
   };
 }
 
+// Reads that fall back to a second node when the first one fails (a paid node can reject a call
+// the public one serves). Only for reads: sending a transaction stays on the main node.
+export function withReadFallback(primary, fallback, log = console.warn) {
+  return async function call(method, params = []) {
+    try {
+      return await primary(method, params);
+    } catch (err) {
+      if (!fallback) throw err;
+      log(`rpc ${method} failed on the main node, trying the public one`);
+      return fallback(method, params);
+    }
+  };
+}
+
 export async function sendMemo(rpc, wallet, text) {
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'finalized' }]);
   const { tx, signature } = signedMemoTx(wallet, value.blockhash, text);
