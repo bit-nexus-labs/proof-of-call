@@ -98,7 +98,7 @@ So R1 is the sign worth keeping, R2 does not help, a crash already under way des
 
 **An experiment running alongside (from 13 Dec).** For the blind spot itself, a second set of rules (version x1) now looks only at pools younger than 6 hours, comparing them with an hour earlier: money leaving while the price holds (Y1), or money and price falling together (Y2); one sign is enough. Its rules were sealed on Solana before its first warning, its warnings are paired with random young pools of a similar size and graded the same way, and it has its own score on the site (`experiment` in [`/api/status`](https://proof-of-call-production.up.railway.app/api/status), warnings at [`/api/signals?rules=x1`](https://proof-of-call-production.up.railway.app/api/signals?rules=x1)). It never enters the main score. A second experiment (version x2, also from 13 Dec) tests the liquidity sign alone: on the same pools as the main rules, a warning needs only R1, with no sell pressure, no token signs and no AI review. It is sealed and scored the same way, on its own ([`/api/signals?rules=x2`](https://proof-of-call-production.up.railway.app/api/signals?rules=x2)).
 
-## Why Solana
+## How Solana is used
 
 The agent reads Solana as well as writing to it: **Check a token** reads the token's mint account straight from the chain (`getAccountInfo`) to see who can still print or freeze it, and flags Token-2022 rules that let a creator take or block a holder's tokens (transfer fees, a permanent delegate, a transfer hook, paused or frozen-by-default accounts). The chain overrides the indexer when they disagree.
 
