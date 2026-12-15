@@ -5,6 +5,7 @@
 An AI agent watches hundreds of small Solana pools on live CoinGecko API data and warns when a token may soon be hard to sell. Every warning is sealed on Solana before anyone knows how it turns out. After 24 hours and 7 days the agent grades itself, next to random pools of a similar size picked at the same moment, and publishes the result, good or bad.
 
 - **Live site:** https://proof-of-call-production.up.railway.app
+- **Demo video (2:37):** https://youtu.be/PYmpaeCK9FM
 - **Track:** AI Agents, Long Tail hackathon (CoinGecko API × Superteam), December 2026
 - **Network:** Solana mainnet (hourly Memo transactions)
 
