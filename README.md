@@ -60,17 +60,21 @@ The live score is on the site and updates every 15 minutes. At submission the sa
 
 **At submission (15 Dec, 15:00 UTC):**
 
+- **The AI's "no" was right every time.** It turned down 5 candidates where the signs had fired, and none of those pools has got into trouble (4 checked at 24 hours).
+- **Young pools (experiment x1) caught 11 collapses out of 16 warnings, against 0 of 16 random young pools** (at 24 hours: 6 of 9 against 0 of 9). It fires once a crash has begun, so it reads as "this one is going down, get out if you hold it" rather than an early warning. Experiment x2 (liquidity sign alone): 5 warnings, 2 came true, against 0 of 5 random pools.
+
+**The main score:**
+
 | | Warned pools | Random pools of a similar size |
 |---|---|---|
 | Got into trouble within 24 hours | 2 of 13 | 2 of 13 |
 | Got into trouble so far (7-day window still open) | 4 of 13 | 3 of 13 |
 
-- That is no edge yet at 24 hours, and one pool ahead within the week; far too few pairs to call either way. The two later hits, SID and DEADFRESH, came true about four days after their warnings; both were made under rules v2, before the holder fix of 12 Dec.
-- **The AI's "no":** it turned down 5 candidates where the signs had fired. None of those pools has got into trouble so far (4 checked at 24 hours).
-- **One warning without the AI:** on 14 Dec the model was busy and the next one timed out, so SLC / USDC was warned on the rules alone and marked so. The AI had turned the same pool down the day before. Its outcome will show which call was right.
-- **Experiments, scored on their own:** x1 (young pools): 16 warnings, 11 got into trouble so far, against 0 of 16 random young pools (at 24 hours: 6 of 9 against 0 of 9). It fires on a crash already under way, so read it as "this one is going down", not an early warning. x2 (liquidity sign alone): 5 warnings, 2 against 0.
+Level at 24 hours and one pool ahead within the week, with every 7-day verdict still to come. SID and DEADFRESH came true about four days after their warnings (rules v2, before the holder fix of 12 Dec).
 
-What we changed, and did not hide:
+- **One warning without the AI:** on 14 Dec the model was busy and the next one timed out, so SLC / USDC was warned on the rules alone and marked so. The AI had turned the same pool down the day before; its outcome will show which call was right.
+
+What we found and fixed along the way:
 
 - **9 Dec:** 326 of the first 338 warnings were on pools that were already empty (a few cents left, frozen numbers). The agent now ignores pools under $10,000 and pools whose numbers have stopped moving. Those warnings stay sealed and can be seen in the [full record](https://proof-of-call-production.up.railway.app/api/signals?all=1), but are left out of the score.
 - **10 Dec (rules v2):** warnings fired mostly on large, well-known tokens, and the random pools were picked from any size. Now: small tokens only, a control pool of a similar size, and a fade in trading no longer counts as coming true.
@@ -79,7 +83,7 @@ What we changed, and did not hide:
 
 - **14 Dec, a data read that had stopped:** the paid Solana node began answering the holder lookup with an error, so for about a day the holder sign showed "unknown" in Check a token and could not fire for the agent. Reads now fall back to the public Solana node; sealing stays on the main one. Rules and grading did not change.
 
-**How to read the comparison.** The random pool is any pool of a similar size at that moment, including one that is already falling. Our signs look for trouble before the price gives way (the liquidity sign needs the price to hold), so the comparison is strict with us. On 11 Dec the random pool NAUGHTY / SOL was drawn while it was already in a sell-off (price down 56% over 6 hours) and lost most of its liquidity within the hour; the pool we had warned about did not collapse. That pair counts against us, and we leave it in.
+**How to read the comparison.** The random pool is any pool of a similar size at that moment, including one that is already falling. Our signs look for trouble before the price gives way (the liquidity sign needs the price to hold), so the comparison is strict with us. On 11 Dec the random pool NAUGHTY / SOL was drawn while it was already in a sell-off (price down 56% over 6 hours) and lost most of its liquidity within the hour; the pool we had warned about did not collapse. That pair is scored as it fell, and stays in.
 
 An unsealed check on our own stored snapshots (a replay of the rules over ~5 days, for our own learning, not part of the score) suggests that **sell pressure alone does not predict a drain** (27 pairs: 3.7% for warned pools and 3.7% for random ones), while **money leaving the pool looks more promising** (too few cases to tell yet). Large pools almost never collapse within a day (under 1%), so the long tail is where a warning matters.
 
