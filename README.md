@@ -58,12 +58,26 @@ Real data from the live site, 12 Dec 2026.
 
 The live score is on the site and updates every 15 minutes. At submission the sample is small: the current rules have run since 10 December, and a pair needs a day for its first verdict and a week for the final one. The agent keeps running after the deadline, so the numbers will be larger by the time anyone reads this.
 
+**At submission (15 Dec, 15:00 UTC):**
+
+| | Warned pools | Random pools of a similar size |
+|---|---|---|
+| Got into trouble within 24 hours | 2 of 13 | 2 of 13 |
+| Got into trouble so far (7-day window still open) | 4 of 13 | 3 of 13 |
+
+- That is no edge yet at 24 hours, and one pool ahead within the week; far too few pairs to call either way. The two later hits, SID and DEADFRESH, came true about four days after their warnings; both were made under rules v2, before the holder fix of 12 Dec.
+- **The AI's "no":** it turned down 5 candidates where the signs had fired. None of those pools has got into trouble so far (4 checked at 24 hours).
+- **One warning without the AI:** on 14 Dec the model was busy and the next one timed out, so SLC / USDC was warned on the rules alone and marked so. The AI had turned the same pool down the day before. Its outcome will show which call was right.
+- **Experiments, scored on their own:** x1 (young pools): 16 warnings, 11 got into trouble so far, against 0 of 16 random young pools (at 24 hours: 6 of 9 against 0 of 9). It fires on a crash already under way, so read it as "this one is going down", not an early warning. x2 (liquidity sign alone): 5 warnings, 2 against 0.
+
 What we changed, and did not hide:
 
 - **9 Dec:** 326 of the first 338 warnings were on pools that were already empty (a few cents left, frozen numbers). The agent now ignores pools under $10,000 and pools whose numbers have stopped moving. Those warnings stay sealed and can be seen in the [full record](https://proof-of-call-production.up.railway.app/api/signals?all=1), but are left out of the score.
 - **10 Dec (rules v2):** warnings fired mostly on large, well-known tokens, and the random pools were picked from any size. Now: small tokens only, a control pool of a similar size, and a fade in trading no longer counts as coming true.
 - **12 Dec:** the AI reviewer sees the 6-hour liquidity and price trend, and its turn-downs are sealed and scored.
 - **12 Dec, holder sign:** an audit of every token where R3 had fired showed that CoinGecko's top-10 share counts pool vaults and other program-held accounts. In 172 of the 313 tokens where R3 fired, wallets alone were under 50%: the sign was set off by the pool itself. On average half of the top-10 share sat in program accounts. R3 now counts wallets only (rules v2.1). Who controls each top holder is read from Solana: an address off the ed25519 curve has no private key, so only a program can move it. Grading, pool sizes and the control did not change, so v2 and v2.1 warnings are scored together.
+
+- **14 Dec, a data read that had stopped:** the paid Solana node began answering the holder lookup with an error, so for about a day the holder sign showed "unknown" in Check a token and could not fire for the agent. Reads now fall back to the public Solana node; sealing stays on the main one. Rules and grading did not change.
 
 **How to read the comparison.** The random pool is any pool of a similar size at that moment, including one that is already falling. Our signs look for trouble before the price gives way (the liquidity sign needs the price to hold), so the comparison is strict with us. On 11 Dec the random pool NAUGHTY / SOL was drawn while it was already in a sell-off (price down 56% over 6 hours) and lost most of its liquidity within the hour; the pool we had warned about did not collapse. That pair counts against us, and we leave it in.
 
@@ -121,6 +135,7 @@ Everything in this repository is new work, written from 5 December 2026 inside t
 | 11 Dec | Impossible holder shares ignored; a busy AI model falls back to the next one |
 | 12 Dec | The AI's own "no" sealed and scored; the 6-hour trend for the AI; Check a token, with the mint read on Solana, CoinGecko's honeypot flag and every pool of the token; the holder sign counts wallets only (v2.1); a live/paused badge; the mascots; a cycle no longer stops on one failed API call; the unsealed replay |
 | 13 Dec | All four signs kept with every record, random pools included; an unsealed check of the collapses we missed; the young-pools experiment (rules x1) and the liquidity-only experiment (rules x2), each sealed before its first warning |
+| 14 Dec | Holder and mint lookups fall back to the public Solana node when the main one fails; the candidates the AI turned down are listed on the home page with its reasons |
 
 ## What could come next
 
