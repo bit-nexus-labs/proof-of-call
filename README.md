@@ -57,6 +57,19 @@ Real data from the live site, 12 Dec 2026.
 
 ## Results so far, honestly
 
+**After the hackathon (22 Dec 2026, 21:46 UTC).** The hackathon is over. The agent keeps running until 29 Dec; the CoinGecko API access ends on 31 Dec, after which the stored CoinGecko data will be deleted, as the organisers asked. The numbers below are my own counts over that data and will stay here.
+
+- Watched: 8,037 small pools, 641,371 snapshots, 1,483 runs every 15 minutes; 460 warnings in the full record and 303 hourly batches sealed on Solana mainnet.
+
+| Rules (each warning paired with a random pool of a similar size) | Came true within 7 days: warned | Random pools |
+|---|---|---|
+| Main rules (two signs + AI review) | 6 of 14 | 4 of 14 |
+| Candidates the AI turned down | 0 of 5 | — |
+| Experiment x2: money leaving the pool alone | 4 of 6 | 0 of 6 |
+| Experiment x1: young pools (under 6 h) | 16 of 17 | 5 of 17 |
+
+At 24 hours: main rules 2 of 17 against 2 of 17; x2 3 of 16 against 0 of 16; x1 38 of 59 against 10 of 59. The samples are small, so these are observations, not proof. x1 partly fires once a crash has already begun (sign Y2), so its number mixes early warnings with "get out now" calls. The clearest pattern: **money quietly leaving a pool while the price still holds** is the sign that beats chance; sell pressure adds little.
+
 The live score is on the site and updates every 15 minutes. At submission the sample is small: the current rules have run since 10 December, and a pair needs a day for its first verdict and a week for the final one. The agent keeps running after the deadline, so the numbers will be larger by the time anyone reads this.
 
 **At submission (15 Dec, 15:00 UTC):**
