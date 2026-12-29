@@ -184,6 +184,7 @@ cp .env.example .env        # put your CoinGecko API key (and optionally a Gemin
 node --env-file=.env --no-warnings=ExperimentalWarning src/main.js --once   # one cycle, then print status
 npm run agent              # web server + agent; set the variables in the environment
 npm start                  # the archive page only (what the hosted site serves since 29 Dec 2026)
+node src/sweep.js <address>  # shows what the agent wallet would send to <address>; add --send to send it all
 npm test                   # tests use synthetic responses, no key or network needed
 ```
 
