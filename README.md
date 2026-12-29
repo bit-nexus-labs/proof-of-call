@@ -4,7 +4,8 @@
 
 An AI agent watches hundreds of small Solana pools on live CoinGecko API data and warns when a token may soon be hard to sell. Every warning is sealed on Solana before anyone knows how it turns out. After 24 hours and 7 days the agent grades itself, next to random pools of a similar size picked at the same moment, and publishes the result, good or bad.
 
-- **Live site:** https://proof-of-call-production.up.railway.app
+- **Status:** finished. The agent ran from 1 to 29 December 2026; the site now shows the final score, and the stored CoinGecko data has been deleted, as the hackathon organisers asked.
+- **Site (final score):** https://proof-of-call-production.up.railway.app
 - **Demo video (2:37):** https://youtu.be/PYmpaeCK9FM
 - **Track:** AI Agents, Long Tail hackathon (CoinGecko API × Superteam), December 2026
 - **Network:** Solana mainnet (hourly Memo transactions)
@@ -57,18 +58,20 @@ Real data from the live site, 12 Dec 2026.
 
 ## Results so far, honestly
 
-**After the hackathon (22 Dec 2026, 21:46 UTC).** The hackathon is over. The agent keeps running until 29 Dec; the CoinGecko API access ends on 31 Dec, after which the stored CoinGecko data will be deleted, as the organisers asked. The numbers below are my own counts over that data and will stay here.
+**Final score (29 Dec 2026, 19:16 UTC).** The agent is stopped and the stored CoinGecko data has been deleted, as the organisers asked. The numbers below are my own counts over that data, taken just before deletion.
 
-- Watched: 8,037 small pools, 641,371 snapshots, 1,483 runs every 15 minutes; 460 warnings in the full record and 303 hourly batches sealed on Solana mainnet.
+- Watched: 12,351 small pools, 948,510 snapshots, 2,115 runs every 15 minutes; 557 warnings in the full record and 440 hourly batches sealed on Solana mainnet.
 
 | Rules (each warning paired with a random pool of a similar size) | Came true within 7 days: warned | Random pools |
 |---|---|---|
-| Main rules (two signs + AI review) | 6 of 14 | 4 of 14 |
-| Candidates the AI turned down | 0 of 5 | — |
-| Experiment x2: money leaving the pool alone | 4 of 6 | 0 of 6 |
-| Experiment x1: young pools (under 6 h) | 16 of 17 | 5 of 17 |
+| Main rules (two signs + AI review) | 6 of 17 | 4 of 17 |
+| Candidates the AI turned down | 0 of 8 | — |
+| Experiment x2: money leaving the pool alone | 8 of 17 | 2 of 17 |
+| Experiment x1: young pools (under 6 h) | 60 of 71 | 21 of 71 |
 
-At 24 hours: main rules 2 of 17 against 2 of 17; x2 3 of 16 against 0 of 16; x1 38 of 59 against 10 of 59. The samples are small, so these are observations, not proof. x1 partly fires once a crash has already begun (sign Y2), so its number mixes early warnings with "get out now" calls. The clearest pattern: **money quietly leaving a pool while the price still holds** is the sign that beats chance; sell pressure adds little.
+At 24 hours: main rules 2 of 23 against 4 of 23; x2 7 of 32 against 0 of 32; x1 98 of 138 against 32 of 138. Of the 11 candidates the AI turned down, 2 still collapsed within their first week, after the 7-day verdicts above were counted, so "the AI's no was always right" no longer holds. The samples are small, so these are observations, not proof. x1 partly fires once a crash has already begun (sign Y2), so its number mixes early warnings with "get out now" calls. The clearest pattern: **money quietly leaving a pool while the price still holds** is the sign that beats chance; sell pressure adds little, and the main two-sign rules ended level with chance.
+
+The sections below describe the project as it was during the hackathon; the live endpoints they mention are no longer served.
 
 The live score is on the site and updates every 15 minutes. At submission the sample is small: the current rules have run since 10 December, and a pair needs a day for its first verdict and a week for the final one. The agent keeps running after the deadline, so the numbers will be larger by the time anyone reads this.
 
@@ -179,8 +182,9 @@ Requires Node.js 22.13 or newer. No other dependencies.
 ```bash
 cp .env.example .env        # put your CoinGecko API key (and optionally a Gemini key) in .env
 node --env-file=.env --no-warnings=ExperimentalWarning src/main.js --once   # one cycle, then print status
-npm start                  # web server + agent; set the variables in the environment
-npm test                   # tests use recorded responses, no key or network needed
+npm run agent              # web server + agent; set the variables in the environment
+npm start                  # the archive page only (what the hosted site serves since 29 Dec 2026)
+npm test                   # tests use synthetic responses, no key or network needed
 ```
 
 Useful endpoints: `/health`, `/api/status`, `/api/signals`, `/api/signals/{id}`, `/api/batches`, `/api/proof/{eventId}`, `/api/check?token={address}`, and `/api/replay` (the unsealed replay).

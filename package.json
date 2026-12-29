@@ -8,7 +8,8 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node --no-warnings=ExperimentalWarning src/main.js",
+    "start": "node src/archive.js",
+    "agent": "node --no-warnings=ExperimentalWarning src/main.js",
     "collect-once": "node --no-warnings=ExperimentalWarning src/main.js --once",
     "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js",
     "tick": "node src/tick.js"

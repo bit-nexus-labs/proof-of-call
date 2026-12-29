@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of Call: a smoke alarm for small Solana tokens (finished)</title>
+<meta name="description" content="An AI agent that warned about small Solana tokens, sealed every warning on Solana before the outcome and scored itself against random pools. Ran 1 to 29 December 2026.">
+<style>
+  :root { --ink:#0f1b2d; --paper:#f3ecdf; --paper-ink:#1d2433; --alarm:#ff7a1a; --calm:#8fa0ba; --text:#eef2f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ink); color:var(--text); font:17px/1.55 "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 12px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+  p { margin: 0 0 14px; }
+  .lead { color: var(--calm); font-size: 1.1rem; }
+  .note { border-left: 4px solid var(--alarm); padding: 10px 14px; background: rgba(255,122,26,.08); margin: 20px 0; }
+  img { width: 100%; height: auto; border-radius: 12px; margin: 16px 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: .95rem; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid rgba(143,160,186,.3); vertical-align: top; }
+  th { color: var(--calm); font-weight: 600; }
+  td.n { white-space: nowrap; }
+  ul { padding-left: 20px; }
+  li { margin: 6px 0; }
+  a { color: var(--alarm); }
+  a:focus-visible { outline: 2px solid var(--alarm); outline-offset: 2px; }
+  small { color: var(--calm); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Proof of Call</h1>
+  <p class="lead">A smoke alarm for small Solana tokens that had to show its own score. Built solo for the Long Tail hackathon (Coingecko API &times; Superteam), AI Agents track, December 2026.</p>
+
+  <div class="note">The agent ran from 1 to 29 December 2026 and is now stopped. As the hackathon organisers asked, the stored market data has been deleted. The numbers below are the agent's own final counts.</div>
+
+  <img src="/heroes.jpg" alt="Rosomaxa the tracker and Skink the rogue, the project's mascots">
+
+  <h2>What it did</h2>
+  <p>Every 15 minutes the agent read hundreds of small Solana pools from the Coingecko API. When at least two danger signs appeared at once (money leaving the pool, more sellers than buyers, a few wallets holding most of the supply, a creator who can still mint or freeze), an AI reviewer wrote a short warning or turned the case down. Every warning was sealed on Solana mainnet before anyone knew the outcome, then graded after 24 hours and 7 days against a random pool of a similar size picked at the same moment.</p>
+
+  <h2>Final score, 29 December 2026</h2>
+  <p>12,351 pools watched, 948,510 snapshots, 2,115 runs, 557 warnings in the full record, 440 hourly batches sealed on Solana.</p>
+  <table>
+    <thead><tr><th>Rules</th><th>Came true within 7 days: warned</th><th>Random pools</th></tr></thead>
+    <tbody>
+      <tr><td>Main rules (two signs + AI review)</td><td class="n">6 of 17</td><td class="n">4 of 17</td></tr>
+      <tr><td>Candidates the AI turned down</td><td class="n">0 of 8</td><td class="n">&mdash;</td></tr>
+      <tr><td>Experiment x2: money leaving the pool alone</td><td class="n">8 of 17</td><td class="n">2 of 17</td></tr>
+      <tr><td>Experiment x1: young pools (under 6 hours)</td><td class="n">60 of 71</td><td class="n">21 of 71</td></tr>
+    </tbody>
+  </table>
+  <p><small>"Came true" = the pool lost half its money or the price fell 70% or more. The samples are small: these are observations, not proof. Of the 11 candidates the AI turned down, 2 still collapsed within their first week, after the 7-day verdicts above were counted. Experiment x1 partly fires once a crash has already begun, so it mixes early warnings with "get out now" calls.</small></p>
+
+  <h2>What I learned</h2>
+  <ul>
+    <li><strong>Money quietly leaving a pool while the price still holds</strong> was the one sign that clearly beat chance.</li>
+    <li>Sell pressure alone added almost nothing.</li>
+    <li>Most collapses happen in pools younger than a few hours, where signs that look back 6 hours cannot fire yet.</li>
+    <li>Sealing every call before the outcome kept me honest: the misses stayed on the record.</li>
+  </ul>
+
+  <h2>Links</h2>
+  <ul>
+    <li><a href="https://github.com/bit-nexus-labs/proof-of-call">Code on GitHub</a> (run it with your own Coingecko API key)</li>
+    <li><a href="https://youtu.be/PYmpaeCK9FM">Demo video (2:37)</a></li>
+    <li><a href="https://dev.to/fuchsia-sound/i-built-an-ai-agent-that-cant-hide-its-misses-5cbl">Article on DEV: I built an AI agent that can't hide its misses</a></li>
+    <li><a href="https://www.linkedin.com/pulse/why-i-built-ai-agent-cant-hide-its-mistakes-olena-haponiuk-70fjf">Article on LinkedIn: Why I built an AI agent that can't hide its mistakes</a></li>
+    <li><a href="https://solscan.io/account/5CTRaxL8GW9AcJYwNYxATuVsdEscEAUkPLXVJKZKXGeJ">The agent's Solana wallet</a>, where every sealed batch is a Memo transaction</li>
+  </ul>
+  <p><small>Market data during the run: Data by Coingecko API. Not financial advice.</small></p>
+</main>
+</body>
+</html>
